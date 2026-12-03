@@ -38,7 +38,8 @@ describe('VideoComponent', () => {
     ] });
     videoService = jasmine.createSpyObj<VideoGenerationService>('VideoGenerationService', ['listJobs', 'submitJob', 'cancelJob', 'getQuote', 'getConfig']);
     changeDetector = jasmine.createSpyObj<ChangeDetectorRef>('ChangeDetectorRef', ['detectChanges', 'markForCheck']);
-    authService = jasmine.createSpyObj<AuthService>('AuthService', ['isLoggedIn', 'updateCredits']);
+    authService = jasmine.createSpyObj<AuthService>('AuthService', ['isLoggedIn', 'updateCredits', 'getUserId']);
+    authService.getUserId.and.returnValue('user-1');
     accountCta = jasmine.createSpyObj<AccountCtaService>('AccountCtaService', ['requestLogin', 'requestCreditPurchase']);
     zone = { run: (update: () => void) => update() } as NgZone;
 
@@ -635,7 +636,19 @@ describe('VideoComponent', () => {
     component.prompt = 'A gentle wave';
     component.audioPrompt = 'Soft wind';
 
-    component.submit();
+    // This browser's new account queues its first video: reported once, and not for the second video.
+    const browser = window as { gtag?: (...args: unknown[]) => void };
+    const tag = browser.gtag = jasmine.createSpy('gtag');
+    localStorage.setItem('new-account-awaiting-first-video', JSON.stringify({ userId: 'user-1', signedUpAt: Date.now() }));
+    try {
+      component.submit();
+      component.submit();
+      component.onExtensionSubmitted({ job, credits_used: 100, credits_remaining: 300 });
+      expect(tag.calls.allArgs()).toEqual([['event', 'first_video', { send_to: 'G-NQ1MYQTHLM' }]]);
+    } finally {
+      delete browser.gtag;
+      localStorage.removeItem('new-account-awaiting-first-video');
+    }
 
     expect(component.prompt).toBe('A gentle wave');
     expect(component.audioPrompt).toBe('Soft wind');

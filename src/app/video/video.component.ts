@@ -7,6 +7,7 @@ import { FormsModule } from '@angular/forms';
 import { Subscription, finalize, fromEvent, interval, merge, switchMap, timeout, timer } from 'rxjs';
 import { AccountCtaService } from '../auth/account-cta.service';
 import { AuthService } from '../auth/auth.service';
+import { recordFirstVideo } from '../auth/signup-tracking';
 import { GenerationModeSwitchComponent } from '../generation-mode-switch/generation-mode-switch.component';
 import { ImageHistoryPanelComponent } from '../home/options/image-history-panel/image-history-panel.component';
 import { VideoGenerationService } from '../video-generation.service';
@@ -396,6 +397,7 @@ export class VideoComponent implements OnInit, OnDestroy {
   }
 
   onExtensionSubmitted(response: VideoSubmitResponse): void {
+    recordFirstVideo(this.authService.getUserId());
     this.authService.updateCredits(response.credits_remaining);
     this.jobs = [response.job, ...this.jobs.filter(job => job.id !== response.job.id)];
     this.hydrateJobAssets();
@@ -665,6 +667,7 @@ export class VideoComponent implements OnInit, OnDestroy {
       seed: this.seed,
     }).subscribe({
       next: (response) => {
+        recordFirstVideo(this.authService.getUserId());
         this.runInView(() => {
           this.submitting = false;
           this.authService.updateCredits(response.credits_remaining);
