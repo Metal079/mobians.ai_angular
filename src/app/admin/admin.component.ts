@@ -63,7 +63,7 @@ type CommunityModerationContentType = 'templates' | 'categories';
 @Component({
     selector: 'app-admin',
     templateUrl: './admin.component.html',
-    styleUrls: ['./admin.component.css', './admin-needs-preview.css'],
+    styleUrls: ['./admin.component.css', './admin-mobile.css', './admin-needs-preview.css'],
     standalone: true,
     providers: [MessageService, ConfirmationService],
     imports: [

@@ -1,0 +1,127 @@
+/* Admin page on phones. Loaded right after admin.component.css, so these rules still come last.
+   Kept apart from that file because of the per-stylesheet size budget (see admin-needs-preview.css). */
+@media (max-width: 768px) {
+  .stats-cards { display: none; }
+  
+  .admin-content { padding: 1rem; }
+  
+  :host ::ng-deep .admin-tabs .p-tablist {
+    width: 100%;
+    display: flex;
+  }
+  
+  :host ::ng-deep .admin-tabs .p-tablist .p-tablist-tab-list .p-tab {
+    flex: 1;
+  }
+
+  :host ::ng-deep .admin-table .p-column-title {
+    display: inline-block;
+    min-width: 74px;
+    margin-right: 0.5rem;
+    color: var(--admin-text);
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+  }
+  
+  .tab-header span:not(.tab-badge) { display: none; }
+  
+  .tab-actions {
+    flex-direction: column;
+    padding: 0.5rem;
+  }
+
+  .community-moderation-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  
+  .search-filters {
+    width: 100%;
+    flex-direction: column;
+  }
+  
+  .search-input { max-width: 100%; }
+
+  .tab-action-buttons {
+    width: 100%;
+    justify-content: stretch;
+  }
+
+  .tab-action-buttons p-button {
+    flex: 1 1 140px;
+  }
+
+  .manual-lora-files,
+  .manual-lora-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .manual-lora-actions {
+    flex-direction: column-reverse;
+  }
+
+  .trigger-inline {
+    flex-wrap: wrap;
+  }
+
+  .trigger-inline-form {
+    width: 100%;
+  }
+
+  .trigger-inline-form input {
+    min-width: 0;
+  }
+  
+  :host ::ng-deep .admin-table .p-datatable-thead { display: none; }
+  
+  :host ::ng-deep .admin-table .p-datatable-tbody > tr {
+    display: flex;
+    flex-wrap: wrap;
+    padding: 0.75rem;
+    margin-bottom: 0.5rem;
+    background: var(--admin-panel-bg);
+    border-radius: 8px;
+    border: 1px solid var(--admin-border);
+  }
+  
+  :host ::ng-deep .admin-table .p-datatable-tbody > tr > td {
+    border: none !important;
+    padding: 0.25rem 0;
+  }
+
+  :host ::ng-deep .history-table .p-datatable-table {
+    min-width: 0;
+  }
+
+  :host ::ng-deep .history-table .p-datatable-tbody > tr > td {
+    width: 100%;
+  }
+
+  .community-content-counts {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+
+  .community-review-buttons {
+    width: 100%;
+  }
+  
+  .col-hide-sm { display: none !important; }
+  
+  .expansion-card {
+    flex-direction: column;
+    padding: 0.75rem;
+  }
+  
+  .detail-grid {
+    grid-template-columns: 1fr;
+  }
+  
+  .toggle-section {
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+}
