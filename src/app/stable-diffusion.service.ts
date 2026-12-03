@@ -148,6 +148,8 @@ export interface ManualLoraUploadRequest {
   creator?: string;
   description?: string;
   isNsfw?: boolean;
+  /** The LoRA depicts a minor: it can't be NSFW, and jobs using it get the minor safeguard. */
+  isMinor?: boolean;
 }
 
 export interface SubmitJobResponse {
@@ -725,7 +727,7 @@ export class StableDiffusionService {
   }
 
   // Admin endpoints
-  updateLora(loraId: number, data: { is_active?: boolean; is_nsfw?: boolean; name?: string; trigger_words?: string[] }): Observable<any> {
+  updateLora(loraId: number, data: { is_active?: boolean; is_nsfw?: boolean; is_minor?: boolean; name?: string; trigger_words?: string[] }): Observable<any> {
     const url = `${this.apiBaseUrl}/admin/lora/${loraId}`;
     return this.http.patch(url, data).pipe(tap(() => this.invalidateLoraReads()));
   }
@@ -746,6 +748,7 @@ export class StableDiffusionService {
     formData.append('version', data.version);
     formData.append('base_model', data.baseModel);
     formData.append('is_nsfw', String(!!data.isNsfw));
+    formData.append('is_minor', String(!!data.isMinor));
     if (data.triggerWords?.trim()) formData.append('trigger_words', data.triggerWords.trim());
     if (data.creator?.trim()) formData.append('creator', data.creator.trim());
     if (data.description?.trim()) formData.append('description', data.description.trim());

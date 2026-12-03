@@ -41,6 +41,8 @@
   </div>
 
   <p-confirmDialog></p-confirmDialog>
+  <!-- Where this page's messages show (saved, refused, upload results); it has its own MessageService. -->
+  <p-toast [breakpoints]="{ '480px': { width: 'calc(100% - 24px)', right: '12px', left: '12px' } }"></p-toast>
 
   <div class="admin-content">
     <p-tabs styleClass="admin-tabs" [value]="adminTab" (valueChange)="onAdminTabChange($event)">
@@ -115,6 +117,7 @@
             <p-multiSelect [options]="loraBaseModelOptions" [(ngModel)]="selectedBaseModels" placeholder="Base model(s)" (onChange)="filterAllLoras()" [showToggleAll]="false" [display]="'chip'" styleClass="filter-multiselect"></p-multiSelect>
             <p-selectButton [options]="activeOptions" [(ngModel)]="activeFilter" (onChange)="filterAllLoras()" optionLabel="label" optionValue="value" styleClass="filter-btn-group"></p-selectButton>
             <p-selectButton [options]="nsfwOptions" [(ngModel)]="nsfwFilter" (onChange)="filterAllLoras()" optionLabel="label" optionValue="value" styleClass="filter-btn-group"></p-selectButton>
+            <p-selectButton [options]="minorOptions" [(ngModel)]="minorFilter" (onChange)="filterAllLoras()" optionLabel="label" optionValue="value" styleClass="filter-btn-group"></p-selectButton>
             @if (needsPreviewCount > 0) {
               <p-button
                 [label]="'Needs preview (' + needsPreviewCount + ')'"
@@ -145,7 +148,7 @@
           >
           <ng-template pTemplate="expandedrow" let-row>
             <tr>
-              <td colspan="10">
+              <td colspan="11">
                 <div class="expansion-card">
                   <div class="expansion-image">
                     @if (getPreviewUrl(row); as img) {
@@ -240,6 +243,10 @@
                         <span class="toggle-label">NSFW</span>
                         <p-toggleswitch [(ngModel)]="row.is_nsfw" (onChange)="toggleNSFW(row)"></p-toggleswitch>
                       </div>
+                      <div class="toggle-item">
+                        <span class="toggle-label">Minor</span>
+                        <p-toggleswitch [(ngModel)]="row.is_minor" (onChange)="toggleMinor(row)" ariaLabel="Depicts a minor"></p-toggleswitch>
+                      </div>
                     </div>
                     <div class="expansion-actions">
                       <p-button label="View Details" icon="bi bi-info-circle" styleClass="p-button-outlined p-button-sm" (onClick)="openDetailsDialog('LoRA Details', row)"></p-button>
@@ -254,13 +261,14 @@
               <th style="width: 3rem"></th>
               <th style="width: 72px">Preview</th>
               <th>Name</th>
-              <th class="col-hide-sm " style="width: 180px">Version</th>
+              <th class="col-hide-sm lora-col-version" style="width: 180px">Version</th>
               <th class="col-hide-sm" style="width: 88px">Base Model</th>
-              <th class="col-hide-sm" style="width: 80px">Uses</th>
-              <th class="col-hide-sm" style="width: 80px">CivitAI</th>
-              <th class="col-hide-sm" style="width: 80px">Active</th>
-              <th class="col-hide-sm" style="width: 80px">NSFW</th>
-              <th class="col-hide-sm" style="width: 80px">Actions</th>
+              <th class="col-hide-sm lora-col-compact" style="width: 80px">Uses</th>
+              <th class="col-hide-sm lora-col-compact" style="width: 80px">CivitAI</th>
+              <th class="col-hide-sm lora-col-compact" style="width: 80px">Active</th>
+              <th class="col-hide-sm lora-col-compact" style="width: 80px">NSFW</th>
+              <th class="col-hide-sm lora-col-compact" style="width: 80px" pTooltip="Depicts a minor: jobs using it get the minor safeguard" tooltipPosition="top">Minor</th>
+              <th class="col-hide-sm lora-col-compact" style="width: 80px">Actions</th>
             </tr>
           </ng-template>
           <ng-template pTemplate="body" let-row>
@@ -343,6 +351,10 @@
                 <p-toggleswitch [(ngModel)]="row.is_nsfw" (onChange)="toggleNSFW(row)"></p-toggleswitch>
               </td>
               <td class="col-hide-sm">
+                <span class="p-column-title">Minor</span>
+                <p-toggleswitch [(ngModel)]="row.is_minor" (onChange)="toggleMinor(row)" ariaLabel="Depicts a minor"></p-toggleswitch>
+              </td>
+              <td class="col-hide-sm">
                 <span class="p-column-title">Actions</span>
                 <p-button icon="bi bi-info-circle" styleClass="p-button-text p-button-rounded" pTooltip="View Details" tooltipPosition="top" (onClick)="openDetailsDialog('LoRA Details', row)"></p-button>
               </td>
@@ -350,7 +362,7 @@
           </ng-template>
           <ng-template pTemplate="emptymessage">
             <tr>
-              <td colspan="10">
+              <td colspan="11">
                 <div class="empty-state">
                   <i class="bi bi-inbox"></i>
                   <p>No LoRAs found matching your criteria</p>
@@ -1129,6 +1141,13 @@
           <span class="toggle-label">NSFW</span>
           <p-toggleswitch [(ngModel)]="manualLoraForm.isNsfw" [disabled]="uploadingManualLora"></p-toggleswitch>
         </div>
+        <div class="toggle-item">
+          <span class="toggle-label">Depicts a minor</span>
+          <p-toggleswitch [(ngModel)]="manualLoraForm.isMinor" [disabled]="uploadingManualLora" ariaLabel="Depicts a minor"></p-toggleswitch>
+        </div>
+        @if (manualLoraMinorAndNsfw) {
+          <small class="manual-lora-flag-note" role="alert"><i class="bi bi-exclamation-triangle-fill"></i> A LoRA that depicts a minor can't be marked NSFW. Turn one of them off.</small>
+        }
       </div>
 
       <div class="manual-lora-actions">

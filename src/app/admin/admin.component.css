@@ -375,6 +375,7 @@
 
 .search-filters {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   align-items: center;
   flex: 1;
@@ -391,6 +392,7 @@
 .search-input {
   position: relative;
   flex: 1;
+  min-width: 170px;
   max-width: 250px;
 }
 
@@ -484,6 +486,14 @@
   border: 1px solid var(--admin-border);
   color: var(--admin-muted-text);
   padding: 0.5rem 0.75rem;
+  white-space: nowrap;
+}
+
+/* All LoRAs table: with the Minor switch it has eleven columns. On small laptops the fixed ones give way so
+   the name stays readable (phones hide them and show the switches in the expanded row instead). */
+@media (min-width: 769px) and (max-width: 1280px) {
+  .lora-col-compact { width: 64px !important; }
+  .lora-col-version { width: 150px !important; }
 }
 
 :host ::ng-deep .filter-btn-group .p-button.p-highlight {
@@ -1184,10 +1194,25 @@
 .manual-lora-options {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem 1.5rem;
   padding: 0.8rem 0.9rem;
   background: color-mix(in srgb, var(--admin-panel-bg) 86%, #ffffff 14%);
   border: 1px solid color-mix(in srgb, var(--admin-border) 82%, transparent);
   border-radius: 12px;
+}
+
+/* Upload dialog: NSFW and "Depicts a minor" are both on, which the server refuses */
+.manual-lora-flag-note {
+  flex-basis: 100%;
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 0.35rem;
+  padding: 0.35rem 0.5rem;
+  border-radius: 6px;
+  background: #92400e;
+  color: #fde68a;
+  font-size: 0.8rem;
 }
 
 .manual-lora-actions {

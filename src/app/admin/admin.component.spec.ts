@@ -1,7 +1,7 @@
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 
 import { AdminComponent } from './admin.component';
 import { AuthService } from '../auth/auth.service';
@@ -9,6 +9,7 @@ import { StableDiffusionService } from '../stable-diffusion.service';
 
 class StableDiffusionServiceStub {
   uploadManualLora = jasmine.createSpy('uploadManualLora').and.returnValue(of({ lora: { name: 'Manual Sonic' } }));
+  updateLora = jasmine.createSpy('updateLora').and.returnValue(of({ status: 'success' }));
 }
 
 class AuthServiceStub {
@@ -79,6 +80,7 @@ describe('AdminComponent manual LoRA upload', () => {
       creator: 'Admin',
       description: 'Uploaded from admin UI',
       isNsfw: true,
+      isMinor: false,
     };
     spyOn(component, 'loadAllLoras');
 
@@ -91,9 +93,84 @@ describe('AdminComponent manual LoRA upload', () => {
       version: 'v1.0',
       baseModel: 'Illustrious',
       isNsfw: true,
+      isMinor: false,
     }));
     expect(component.manualLoraDialogVisible).toBeFalse();
     expect(component.loadAllLoras).toHaveBeenCalled();
+  });
+
+  describe('"Depicts a minor"', () => {
+    beforeEach(() => {
+      component.allLoras = [
+        { id: 1, name: 'Adult hero', is_nsfw: false, is_minor: false },
+        { id: 2, name: 'Kid hero', is_nsfw: false, is_minor: true },
+        { id: 3, name: 'Explicit pose', is_nsfw: true, is_minor: false },
+      ];
+      component.filterAllLoras();
+    });
+
+    it('filters the list to minor-flagged LoRAs, or to the rest', () => {
+      component.minorFilter = 'minor';
+      component.filterAllLoras();
+      expect(component.filteredAllLoras.map(r => r.id)).toEqual([2]);
+
+      component.minorFilter = 'not_minor';
+      component.filterAllLoras();
+      expect(component.filteredAllLoras.map(r => r.id)).toEqual([1, 3]);
+
+      component.minorFilter = 'any';
+      component.nsfwFilter = 'nsfw';
+      component.filterAllLoras();
+      expect(component.filteredAllLoras.map(r => r.id)).toEqual([3]);
+    });
+
+    it('saves the switch and drops the row from a view it no longer belongs to', () => {
+      const messageService = (component as any).messageService;
+      spyOn(messageService, 'add');
+      component.minorFilter = 'not_minor';
+      component.filterAllLoras();
+      const row = component.allLoras[0];
+
+      row.is_minor = true;   // what the switch's ngModel has already done
+      component.toggleMinor(row);
+
+      expect(sdService.updateLora).toHaveBeenCalledWith(1, { is_minor: true });
+      expect(messageService.add).toHaveBeenCalledWith(jasmine.objectContaining({
+        severity: 'success', detail: 'Adult hero is now marked as depicting a minor' }));
+      expect(component.filteredAllLoras.map(r => r.id)).toEqual([3]);
+      expect(component.savingLora[1]).toBeFalse();
+    });
+
+    it('puts the switch back and shows the reason when the server refuses', () => {
+      const messageService = (component as any).messageService;
+      spyOn(messageService, 'add');
+      const refusal = "A LoRA that depicts a minor can't be marked NSFW. Turn the other one off first.";
+      sdService.updateLora.and.returnValue(throwError(() => ({ error: { detail: refusal } })));
+      const row = component.allLoras[2];
+
+      row.is_minor = true;
+      component.toggleMinor(row);
+
+      expect(row.is_minor).toBeFalse();
+      expect(messageService.add).toHaveBeenCalledWith(jasmine.objectContaining({ severity: 'error', detail: refusal }));
+      expect(component.savingLora[3]).toBeFalse();
+    });
+
+    it('sends the flag with a manual upload and blocks minor together with NSFW', () => {
+      component.manualLoraModelFile = new File(['12345678{}'], 'kid.safetensors');
+      component.manualLoraPreviewFile = new File(['preview'], 'kid.png', { type: 'image/png' });
+      component.manualLoraForm = { ...component.manualLoraForm, name: 'Kid hero', version: 'v1', isMinor: true };
+      spyOn(component, 'loadAllLoras');
+
+      expect(component.canUploadManualLora()).toBeTrue();
+      component.manualLoraForm.isNsfw = true;
+      expect(component.manualLoraMinorAndNsfw).toBeTrue();
+      expect(component.canUploadManualLora()).toBeFalse();
+
+      component.manualLoraForm.isNsfw = false;
+      component.submitManualLora();
+      expect(sdService.uploadManualLora).toHaveBeenCalledWith(jasmine.objectContaining({ isMinor: true, isNsfw: false }));
+    });
   });
 
   it('does not build CivitAI links for generated manual ids', () => {

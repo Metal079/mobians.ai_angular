@@ -123,6 +123,7 @@ export class AdminComponent implements OnInit, OnDestroy {
     creator: '',
     description: '',
     isNsfw: false,
+    isMinor: false,
   };
 
   // Row expansion state (keys must match dataKey used in table)
@@ -405,8 +406,9 @@ export class AdminComponent implements OnInit, OnDestroy {
         });
       },
       error: (err) => {
-        // Revert the toggle on error
+        // Revert the toggle on error (the server refuses NSFW on a LoRA marked as depicting a minor)
         row.is_nsfw = !row.is_nsfw;
+        this.savingLora[loraKey] = false;
         this.messageService.add({
           severity: 'error',
           summary: 'Error',
@@ -416,6 +418,52 @@ export class AdminComponent implements OnInit, OnDestroy {
       },
       complete: () => {
         this.savingLora[loraKey] = false;
+      }
+    });
+  }
+
+  /**
+   * "Depicts a minor": jobs that use such a LoRA get the minor safeguard (no explicit LoRAs beside it, sexual
+   * terms removed or refused). The server refuses the switch while the LoRA is marked NSFW, and says so.
+   */
+  toggleMinor(row: any): void {
+    const loraId = row?.id;
+    const loraKey = loraId ?? row?.name;
+    if (loraId == null) {
+      row.is_minor = !row.is_minor;
+      this.messageService.add({
+        severity: 'error',
+        summary: 'Error',
+        detail: 'Unable to update LoRA: missing id.',
+        life: 5000
+      });
+      return;
+    }
+
+    this.savingLora[loraKey] = true;
+    this.sdService.updateLora(loraId, { is_minor: !!row.is_minor }).pipe(
+      finalize(() => { this.savingLora[loraKey] = false; })
+    ).subscribe({
+      next: () => {
+        this.messageService.add({
+          severity: 'success',
+          summary: 'Updated',
+          detail: row.is_minor
+            ? `${row.name} is now marked as depicting a minor`
+            : `${row.name} is no longer marked as depicting a minor`,
+          life: 3000
+        });
+        // The row may no longer belong in a Minor / Not minor view.
+        this.filterAllLoras();
+      },
+      error: (err) => {
+        row.is_minor = !row.is_minor;
+        this.messageService.add({
+          severity: 'error',
+          summary: 'Error',
+          detail: err?.error?.detail || 'Failed to update LoRA',
+          life: 6000
+        });
       }
     });
   }
@@ -738,6 +786,7 @@ export class AdminComponent implements OnInit, OnDestroy {
       creator: '',
       description: '',
       isNsfw: false,
+      isMinor: false,
     };
   }
 
@@ -791,8 +840,14 @@ export class AdminComponent implements OnInit, OnDestroy {
       this.manualLoraForm.name.trim() &&
       this.manualLoraForm.version.trim() &&
       this.manualLoraForm.baseModel &&
+      !this.manualLoraMinorAndNsfw &&
       !this.uploadingManualLora
     );
+  }
+
+  /** The server refuses a LoRA marked both ways; the upload dialog says so and keeps Upload disabled. */
+  get manualLoraMinorAndNsfw(): boolean {
+    return this.manualLoraForm.isMinor && this.manualLoraForm.isNsfw;
   }
 
   submitManualLora(): void {
@@ -829,6 +884,7 @@ export class AdminComponent implements OnInit, OnDestroy {
       creator: this.manualLoraForm.creator,
       description: this.manualLoraForm.description,
       isNsfw: this.manualLoraForm.isNsfw,
+      isMinor: this.manualLoraForm.isMinor,
     };
 
     this.uploadingManualLora = true;
@@ -1128,6 +1184,7 @@ export class AdminComponent implements OnInit, OnDestroy {
   loraBaseModelOptions: { label: string; value: string }[] = [];
   activeFilter: 'any' | 'active' | 'inactive' = 'any';
   nsfwFilter: 'any' | 'nsfw' | 'sfw' = 'any';
+  minorFilter: 'any' | 'minor' | 'not_minor' = 'any';
   // LoRAs the downloader saved without a preview (CivitAI returned none)
   needsPreviewOnly = false;
   needsPreviewCount = 0;
@@ -1140,6 +1197,11 @@ export class AdminComponent implements OnInit, OnDestroy {
     { label: 'Any', value: 'any' },
     { label: 'SFW', value: 'sfw' },
     { label: 'NSFW', value: 'nsfw' },
+  ];
+  minorOptions = [
+    { label: 'Any', value: 'any' },
+    { label: 'Minor', value: 'minor' },
+    { label: 'Not minor', value: 'not_minor' },
   ];
 
   buildLoraBaseModelOptions(): void {
@@ -1169,8 +1231,12 @@ export class AdminComponent implements OnInit, OnDestroy {
         this.nsfwFilter === 'any' ||
         (this.nsfwFilter === 'nsfw' && !!r?.is_nsfw) ||
         (this.nsfwFilter === 'sfw' && !r?.is_nsfw);
+      const matchesMinor =
+        this.minorFilter === 'any' ||
+        (this.minorFilter === 'minor' && !!r?.is_minor) ||
+        (this.minorFilter === 'not_minor' && !r?.is_minor);
       const matchesPreview = !this.needsPreviewOnly || this.needsPreview(r);
-      return matchesText && matchesBase && matchesActive && matchesNSFW && matchesPreview;
+      return matchesText && matchesBase && matchesActive && matchesNSFW && matchesMinor && matchesPreview;
     });
   }
 
