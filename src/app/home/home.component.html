@@ -1,10 +1,8 @@
-@if (!loginInfo) {
-  @for (message of headerMessage; track message.summary) {
-    <p-message [severity]="message.severity" [closable]="true" styleClass="mb-2">
-      <strong>{{ message.summary }}</strong>&ngsp;
-      <span>{{ message.detail }} <a [href]="message.linkUrl" target="_blank" rel="noopener" (click)="onHeaderLinkClick()">{{ message.linkText }}</a></span>
-    </p-message>
-  }
+@for (message of headerMessage(); track message.summary) {
+  <p-message [severity]="message.severity" [closable]="true" styleClass="mb-2">
+    <strong>{{ message.summary }}</strong>&ngsp;
+    <span>{{ message.detail }} <a [href]="message.linkUrl" target="_blank" rel="noopener" (click)="onHeaderLinkClick()">{{ message.linkText }}</a></span>
+  </p-message>
 }
 
 <app-generation-mode-switch active="image"></app-generation-mode-switch>
@@ -29,6 +27,7 @@
       (favoriteToggle)="options.toggleResultFavorite($event)"
       (imageExpandedChange)="onImageExpandedChange($event)"
       (ringsToSubmit)="onRingsToSubmit($event)"
+      (exampleChosen)="options.startFromExample($event)"
     ></app-image-grid>
     @if (!showLoading && hasResults()) {
       <app-signup-nudge variant="result"></app-signup-nudge>

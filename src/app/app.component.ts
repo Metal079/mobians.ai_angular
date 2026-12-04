@@ -8,19 +8,20 @@ import { AprilFoolsService } from './april-fools.service';
 import { Subscription } from 'rxjs';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { LoginModalComponent } from './auth/login-modal.component';
-import { WelcomeDialogComponent } from './auth/welcome-dialog.component';
+import { FirstVideoDialogComponent } from './video/first-video/first-video-dialog.component';
 import { PushOptOutComponent } from './notifications/push-opt-out.component';
 import { WhatsNewDialogComponent } from './whats-new/whats-new-dialog.component';
 import { ProfileMenuComponent } from './auth/profile-menu.component';
 import { CreditsPurchaseComponent } from './auth/credits-purchase.component';
 import { AccountCtaService, CreditPurchaseCtaContext, LoginCtaContext } from './auth/account-cta.service';
+import { Toast } from 'primeng/toast';
 
 @Component({
     selector: 'app-root',
     templateUrl: './app.component.html',
     styleUrls: ['./app.component.css'],
     standalone: true,
-    imports: [RouterOutlet, LoginModalComponent, WelcomeDialogComponent, PushOptOutComponent, WhatsNewDialogComponent, ProfileMenuComponent, CreditsPurchaseComponent, CharacterSaveDialogComponent, ImageEditorComponent]
+    imports: [RouterOutlet, Toast, LoginModalComponent, FirstVideoDialogComponent, PushOptOutComponent, WhatsNewDialogComponent, ProfileMenuComponent, CreditsPurchaseComponent, CharacterSaveDialogComponent, ImageEditorComponent]
 })
 export class AppComponent implements OnInit, OnDestroy {
   loginPromptVisible = false;
@@ -299,8 +300,12 @@ export class AppComponent implements OnInit, OnDestroy {
     }
   }
 
-  openLoginPrompt(): void {
-    this.loginCtaContext = null;
+  /**
+   * The Account panel's Login button ('panel'), or its one-line sign-up bar on a phone ('panel-bar').
+   * Named, so sign-ups from each can be told apart (signup_cta).
+   */
+  openLoginPrompt(source: 'panel' | 'panel-bar' = 'panel'): void {
+    this.loginCtaContext = { reason: source };
     this.loginPromptVisible = true;
   }
 

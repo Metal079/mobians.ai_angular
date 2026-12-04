@@ -1,5 +1,17 @@
+<!-- Signed out on a phone: the sign-up offer in one line (see showSignupBar). -->
+@if (isMinimized && showSignupBar) {
+  <div class="signup-bar">
+    <button type="button" class="signup-bar-main" (click)="login('panel-bar')">
+      <span aria-hidden="true">🎁</span> <strong>200 free credits</strong> · Sign up
+    </button>
+    <button type="button" class="signup-bar-more" (click)="toggleMinimize()" aria-label="Open the Account panel" title="More">
+      <span class="pi pi-chevron-up" aria-hidden="true"></span>
+    </button>
+  </div>
+}
+
 <!-- Minimized state: just a small pill -->
-@if (isMinimized) {
+@if (isMinimized && !showSignupBar) {
   <div class="minimized-pill"
     (click)="toggleMinimize()"
     (touchend)="toggleMinimize(); $event.preventDefault()">

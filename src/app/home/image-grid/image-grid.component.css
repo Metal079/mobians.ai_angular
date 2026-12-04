@@ -25,9 +25,9 @@
   border: 0;
 }
 
-/* Only shrink oversized previews on narrow touch tablets. The inline aspect
-   ratio preserves the selected shape when overriding the fixed desktop height. */
-@media (min-width: 601px) and (max-width: 1023px) and (hover: none) and (pointer: coarse) {
+/* Shrink oversized previews in the stacked layout for narrow windows (see home.component.css).
+   The inline aspect ratio preserves the selected shape when overriding the fixed desktop height. */
+@media (min-width: 601px) and (max-width: 1023px) {
   .image-grid {
     max-width: calc(100vw - 2rem);
     height: auto !important;
@@ -154,6 +154,13 @@
 }
 
 .image-action-btn:focus-visible { outline: 3px solid white; outline-offset: 2px; }
+
+/* "Animate" beside the camera icon: only where there is no hover title to explain the icon. */
+.image-action-label { display: none; }
+@media (hover: none) {
+  .image-action-btn.with-label { width: auto; padding: 0 12px; border-radius: 999px; gap: 6px; font-size: .8rem; font-weight: 700; }
+  .image-action-btn.with-label .image-action-label { display: inline; }
+}
 
 /* The history panel's favorite colour. */
 .image-action-btn.is-favorite { color: #ffd966; }

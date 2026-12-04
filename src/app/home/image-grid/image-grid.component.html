@@ -5,7 +5,12 @@
   <!-- Prompt instructions -->
   <input type="file" id="fileInput" style="display: none" (change)="onFileSelected($event)">
   @if (this.sharedService.getInstructionValue() && !showLoading) {
-    <div id="instructions">Type a prompt and hit generate to start! Or click/tap here to add an image to use as a reference!</div>
+    @if (showStarters()) {
+      <!-- A first-time visitor: say what the site makes and offer examples to start from. -->
+      <app-starter-block (chosen)="exampleChosen.emit($event)" (referenceRequested)="openFileDialog()"></app-starter-block>
+    } @else {
+      <div id="instructions">Type a prompt and hit generate to start! Or click/tap here to add an image to use as a reference!</div>
+    }
   }
 
 
@@ -65,8 +70,9 @@
                         [attr.aria-label]="'Edit image ' + (i + 1) + ' with AI'"><i class="bi bi-stars" aria-hidden="true"></i></button>
               }
               @if (showVideo) {
-                <button type="button" class="image-action-btn" (click)="animateImage(image, $event)" title="Make a video from this image"
-                        [attr.aria-label]="'Make a video from image ' + (i + 1)"><i class="bi bi-camera-reels" aria-hidden="true"></i></button>
+                <!-- Named on touch screens (no hover title there) when the tile has room for it. -->
+                <button type="button" class="image-action-btn" [class.with-label]="actionCount <= 2" (click)="animateImage(image, $event)" title="Make a video from this image"
+                        [attr.aria-label]="'Make a video from image ' + (i + 1)"><i class="bi bi-camera-reels" aria-hidden="true"></i><span class="image-action-label" aria-hidden="true">Animate</span></button>
               }
               @if (showDownload) {
                 <button type="button" class="image-action-btn" (click)="downloadImage(image, $event)" title="Download"

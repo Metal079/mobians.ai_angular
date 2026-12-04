@@ -106,7 +106,7 @@
 .bonus-dot {
   width: 8px;
   height: 8px;
-  background: var(--green-500);
+  background: #16a34a;
   border-radius: 50%;
   animation: pulse 1.5s infinite;
 }
@@ -156,7 +156,7 @@
 }
 
 .daily-claimed .pi-check-circle {
-  color: var(--green-500);
+  color: #16a34a;
 }
 
 .daily-note {
@@ -230,4 +230,55 @@
   .account-panel {
     max-width: 100%;
   }
+}
+
+/* Signed out on a phone: the sign-up offer as one line, in the pill's colours. Two buttons: the
+   offer opens sign-in, the arrow opens the full panel. */
+.signup-bar {
+  display: flex;
+  align-items: stretch;
+  min-height: 2.75rem;
+  overflow: hidden;
+  background: linear-gradient(180deg, #ffffff 0%, #f0f9ff 100%);
+  border: 2px solid rgba(2, 132, 199, 0.55);
+  border-radius: 2rem;
+  box-shadow: 0 10px 22px rgba(2, 132, 199, 0.35), 0 2px 6px rgba(15, 23, 42, 0.28);
+}
+
+.signup-bar button {
+  border: 0;
+  background: none;
+  color: #0f172a;
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.signup-bar-main {
+  padding: 0.5rem 0.6rem 0.5rem 0.95rem;
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
+.signup-bar-main strong {
+  font-weight: 800;
+}
+
+.signup-bar-more {
+  padding: 0 0.8rem 0 0.65rem;
+  border-left: 1px solid rgba(2, 132, 199, 0.35) !important;
+}
+
+.signup-bar-more .pi {
+  color: #0369a1;
+  font-size: 0.8rem;
+}
+
+.signup-bar button:active {
+  background: rgba(2, 132, 199, 0.12);
+}
+
+.signup-bar button:focus-visible {
+  outline: 3px solid #0369a1;
+  outline-offset: -3px;
 }

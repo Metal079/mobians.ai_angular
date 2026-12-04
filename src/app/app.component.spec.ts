@@ -63,4 +63,13 @@ describe('AppComponent', () => {
 
     expect(document.body.classList.contains('theme-606')).toBeTrue();
   });
+
+  it("names the Account panel's Login button as the place a sign-in started", () => {
+    const app = TestBed.createComponent(AppComponent).componentInstance;
+    app.openLoginPrompt();
+    expect(app.loginPromptVisible).toBeTrue();
+    expect(app.loginCtaContext).toEqual({ reason: 'panel' });
+    app.openLoginPrompt('panel-bar');                        // its one-line form on a phone
+    expect(app.loginCtaContext).toEqual({ reason: 'panel-bar' });
+  });
 });

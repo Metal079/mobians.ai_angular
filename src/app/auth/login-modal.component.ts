@@ -43,7 +43,7 @@ export class LoginModalComponent {
       case 'wait-screen':
         return "Sign in free and get 200 credits: priority images in seconds, or your first video. The image you're waiting for keeps its place in line.";
       case 'results':
-        return 'Sign in free to keep your images synced across devices, and get 200 credits for priority images or your first video.';
+        return 'Sign in free and get 200 credits, enough to turn one of these images into a video. Your images stay synced across devices.';
       case 'animate':
         return 'Sign in free to turn this image into a video. New accounts get 200 credits, enough for a first video.';
       default:

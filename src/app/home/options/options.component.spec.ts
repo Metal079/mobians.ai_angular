@@ -221,6 +221,31 @@ describe('OptionsComponent', () => {
     expect(component).toBeTruthy();
   });
 
+  describe('starting from an example on the empty image grid', () => {
+    const example = { id: 'red-panda', name: 'Skater red panda', alt: 'A red panda', prompt: 'mobian, original character, solo, red panda, blue hoodie' };
+
+    it('writes the example prompt into the prompt box and starts a generation', () => {
+      const submit = spyOn(component, 'submitJob').and.resolveTo();
+      const published = spyOn(TestBed.inject(SharedService), 'setPrompt');
+      component.startFromExample(example);
+      expect(component.generationRequest.prompt).toBe(example.prompt);
+      expect(published).toHaveBeenCalledWith(example.prompt);
+      expect(submit).toHaveBeenCalledTimes(1);
+    });
+
+    it('waits for the model list when it is still loading, then generates once', async () => {
+      const submit = spyOn(component, 'submitJob').and.resolveTo();
+      component.modelsLoading = true;
+      component.startFromExample(example);
+      expect(component.generationRequest.prompt).toBe(example.prompt);
+      expect(submit).not.toHaveBeenCalled();
+      await component.loadGenerationModels();
+      expect(submit).toHaveBeenCalledTimes(1);
+      await component.loadGenerationModels();                // a later reload of the list starts nothing
+      expect(submit).toHaveBeenCalledTimes(1);
+    });
+  });
+
   const kromaModelSettings = {
     ...testModelSettings[2], model_id: 'Kroma-Krea2', display_name: 'Kroma Krea 2',
     base_model: 'Krea 2', default_cfg: 1, credit_cost: 40, lora_credit_cost: 5,

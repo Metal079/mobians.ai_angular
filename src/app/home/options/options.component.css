@@ -1,6 +1,7 @@
 /* Includes prompt input box, generate button and advanced options */
 .input-button-container {
   width: 5in;
+  max-width: 100%;   /* never wider than the settings column, whatever the window */
   padding-left: 10px;
   display: flex;
   flex-wrap: wrap;
@@ -373,9 +374,9 @@
   outline-offset: 3px;
 }
 
-/* Match the stacked tablet layout in Home. Center the prompt itself, rather
+/* Match the stacked layout for narrow windows in Home. Center the prompt itself, rather
    than leaving its desktop inset inside the wider settings column. */
-@media (min-width: 601px) and (max-width: 1023px) and (hover: none) and (pointer: coarse) {
+@media (min-width: 601px) and (max-width: 1023px) {
   .input-button-container {
     width: 100%;
     padding-left: 0;

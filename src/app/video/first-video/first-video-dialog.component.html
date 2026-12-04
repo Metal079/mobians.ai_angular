@@ -1,0 +1,42 @@
+<p-dialog [visible]="visible()" (visibleChange)="onVisibleChange($event)" [modal]="true" [closable]="true" [dismissableMask]="false"
+          [draggable]="false" [resizable]="false" [style]="{width: '94vw', maxWidth: '460px'}" header="Make your first video">
+  <div class="first-video">
+    <p class="first-video-lead">
+      You have <strong>{{ creditBalance }} free credits</strong>.
+      @if (price(); as cost) { A {{ seconds }}-second video with sound uses {{ cost }}. } @else { Turn a picture into a short video with sound. }
+    </p>
+
+    <h3 class="first-video-step" id="first-video-picture">1. Pick a picture</h3>
+    <div class="first-video-pictures" role="radiogroup" aria-labelledby="first-video-picture">
+      @for (picture of pictures(); track picture.id) {
+        <button type="button" role="radio" class="first-video-picture" [class.selected]="picture.id === selectedPicture()?.id"
+                [attr.aria-checked]="picture.id === selectedPicture()?.id" (click)="selectPicture(picture)">
+          <img [src]="picture.thumbnailUrl" [alt]="picture.label" width="384" height="384" decoding="sync">
+          @if (picture.own) { <span class="first-video-yours">Yours</span> }
+        </button>
+      }
+    </div>
+
+    <h3 class="first-video-step">2. Choose what happens</h3>
+    <app-motion-suggestions [suggestions]="choices()" [selectedId]="selectedChoiceId" (chosen)="selectMotion($event)"></app-motion-suggestions>
+    @if (writingOwn()) {
+      <textarea class="first-video-own" rows="3" [attr.maxlength]="ownDescriptionMaxLength" [value]="ownDescription()" (input)="onOwnDescription($event)"
+                aria-label="What happens in the video" placeholder="She draws a glowing sword and strikes a pose as sparks fly around her."></textarea>
+      <p class="first-video-note">Say how they move and what happens around them. You can mention sounds too.</p>
+    }
+
+    @if (problem()) { <p class="first-video-problem" role="alert">{{ problem() }}</p> }
+
+    <button pButton type="button" class="p-button-lg w-full first-video-primary" icon="pi pi-video" [label]="primaryLabel"
+            [loading]="starting()" [disabled]="!canStart" (click)="makeVideo()"></button>
+    <p class="first-video-note">
+      @if (canQueueNow) { It shows up under My videos when it is ready. You can change every detail on later videos. }
+      @else { Your picture and description will be filled in, ready to generate. }
+    </p>
+
+    <div class="first-video-other">
+      <button pButton type="button" label="Make a picture first" class="p-button-text" (click)="makePictureFirst()"></button>
+      <button pButton type="button" label="Maybe later" class="p-button-text" (click)="later()"></button>
+    </div>
+  </div>
+</p-dialog>

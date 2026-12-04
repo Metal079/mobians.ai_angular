@@ -85,7 +85,7 @@ describe('SignupNudgeComponent', () => {
     expect(requestLogin).toHaveBeenCalledOnceWith({ reason: 'wait-screen' });
 
     const result = create('result');
-    expect(card(result)!.textContent).toContain('synced across devices');
+    expect(card(result)!.textContent).toContain('turn one into a video');
     card(result)!.querySelector<HTMLButtonElement>('.signup-nudge-cta')!.click();
     expect(requestLogin.calls.mostRecent().args).toEqual([{ reason: 'results' }]);
     expect(tag.calls.allArgs().filter(args => args[1] === 'signup_prompt_click').map(args => args[2].placement))

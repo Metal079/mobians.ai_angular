@@ -3,6 +3,8 @@ import { CdkTextareaAutosize } from '@angular/cdk/text-field';
 import { ChangeDetectorRef, Component, NgZone, OnDestroy, OnInit, ViewChild, inject } from '@angular/core';
 import { CharactersService } from '../characters/characters.service';
 import { VideoHandoffService } from './video-handoff.service';
+import { ImageHistoryReaderService } from '../image-history-reader.service';
+import { trackEvent } from '../analytics';
 import { FormsModule } from '@angular/forms';
 import { Subscription, finalize, fromEvent, interval, merge, switchMap, timeout, timer } from 'rxjs';
 import { AccountCtaService } from '../auth/account-cta.service';
@@ -62,6 +64,11 @@ interface CameraMotionOption {
 export class VideoComponent implements OnInit, OnDestroy {
   private readonly characters = inject(CharactersService);
   private readonly videoHandoff = inject(VideoHandoffService);
+  private readonly imageHistory = inject(ImageHistoryReaderService);
+  /** Set when the first-video step asked for the video to be queued on arrival; see tryAutoSubmit(). */
+  private autoSubmit: { expectedCost?: number; pictureSettled: boolean } | null = null;
+  /** After that automatic submit, bring "My videos" into view: on a phone it is below the whole form. */
+  private revealQueuedJob = false;
   config: VideoConfig | null = null;
   jobs: VideoJob[] = [];
   firstFrame: SelectedFrame | null = null;
@@ -149,7 +156,7 @@ export class VideoComponent implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit(): void {
-    this.acceptHandedImage();
+    void this.acceptHandedImage();
     this.creditsSubscription = this.authService.credits$.subscribe((credits) => {
       this.runInView(() => this.currentCredits = credits?.credits ?? 0);
     });
@@ -489,12 +496,14 @@ export class VideoComponent implements OnInit, OnDestroy {
           }
           this.configLoading = false;
           if (!silent) this.refreshQuote();
+          this.tryAutoSubmit();
         });
       },
       error: () => {
         this.runInView(() => {
           this.configLoading = false;
           if (!silent) this.errorMessage = 'Video service configuration could not be loaded.';
+          this.tryAutoSubmit();
         });
       },
     });
@@ -566,14 +575,71 @@ export class VideoComponent implements OnInit, OnDestroy {
     if (file) await this.setFrame(file, target, 'upload');
   }
 
-  /** Start from an image chosen with "make a video from this", on My Characters or the image page. */
-  acceptHandedImage(): void {
-    const handedImage = this.characters.takeVideoHandoff() ?? this.videoHandoff.take();
-    const wantsPicker = this.videoHandoff.takePickerRequest();
-    if (handedImage) void this.onHistoryImageSelected(handedImage);
-    // They had to sign in on the way, which dropped the image: offer their image history instead.
-    else if (wantsPicker && this.authService.isLoggedIn()) this.openHistory('first');
+  /**
+   * Start from an image chosen with "make a video from this" (My Characters, the image page), or from
+   * the picture, description and "queue it" request of the first-video step for new accounts.
+   */
+  async acceptHandedImage(): Promise<void> {
+    const handoff = this.videoHandoff.take();
+    const handedImage = this.characters.takeVideoHandoff() ?? handoff?.image;
+    const signInRequest = this.videoHandoff.takeSignInRequest();
+    if (handedImage) {
+      if (handoff?.prompt) this.prompt = handoff.prompt;
+      if (handoff?.audioPrompt) this.audioPrompt = handoff.audioPrompt;
+      if (handoff?.submit) this.autoSubmit = { expectedCost: handoff.expectedCost, pictureSettled: false };
+      this.pickerTarget = 'first';
+      await this.onHistoryImageSelected(handedImage, handoff?.source);
+      if (this.autoSubmit) this.autoSubmit.pictureSettled = true;
+      if (!this.componentDestroyed) this.runInView(() => this.tryAutoSubmit());
+      return;
+    }
+    if (!signInRequest || !this.authService.isLoggedIn()) return;
+    // They had to sign in on the way, which dropped the image: read it back from their image history,
+    // or offer the whole history when it is not there.
+    const remembered = signInRequest.imageId ? await this.imageHistory.image(signInRequest.imageId) : null;
+    if (this.componentDestroyed) return;
+    if (remembered) {
+      this.pickerTarget = 'first';
+      await this.onHistoryImageSelected(remembered);
+    }
+    if (!this.firstFrame && !this.componentDestroyed) this.runInView(() => this.openHistory('first'));
   }
+
+  /**
+   * Queue the video the first-video step asked for: once, when the price list and the picture are both
+   * in, and only if it is exactly what the person agreed to. Anything else leaves the form filled in
+   * and says why, so nothing is charged that they did not see.
+   */
+  private tryAutoSubmit(): void {
+    const wanted = this.autoSubmit;
+    if (!wanted || !wanted.pictureSettled || this.configLoading || this.componentDestroyed) return;
+    this.autoSubmit = null;
+    const blocked = this.autoSubmitBlocker(wanted.expectedCost);
+    if (blocked) {
+      trackEvent('first_video_step', { action: 'not_submitted', reason: blocked.reason });
+      if (!this.errorMessage) this.errorMessage = blocked.message;
+      return;
+    }
+    trackEvent('first_video_step', { action: 'submitted' });
+    this.revealQueuedJob = true;
+    this.submit();
+  }
+
+  private autoSubmitBlocker(expectedCost: number | undefined): { reason: string; message: string } | null {
+    const ready = 'Your picture and description are ready below.';
+    if (!this.config) return { reason: 'config', message: `The video service could not be reached. ${ready} Try again in a moment.` };
+    if (!this.firstFrame) return { reason: 'picture', message: 'That picture could not be loaded. Choose a first frame below.' };
+    if (!this.serviceAcceptingJobs) return { reason: 'paused', message: `New video jobs are paused right now. ${ready}` };
+    if (expectedCost !== undefined && this.selectedCost !== expectedCost) {
+      return { reason: 'price', message: `The price is now ${this.selectedCost} credits. ${ready} Press Generate video to continue.` };
+    }
+    if (this.currentCredits < this.selectedCost) {
+      return { reason: 'credits', message: `This video costs ${this.selectedCost} credits and you have ${this.currentCredits}. ${ready}` };
+    }
+    if (!this.canSubmit) return { reason: 'form', message: `${ready} Press Generate video to continue.` };
+    return null;
+  }
+
 
   openHistory(target: FrameTarget | 'reference'): void {
     this.pickerTarget = target;
@@ -586,7 +652,7 @@ export class VideoComponent implements OnInit, OnDestroy {
     document.body.classList.remove('video-picker-open');
   }
 
-  async onHistoryImageSelected(image: MobiansImage): Promise<void> {
+  async onHistoryImageSelected(image: MobiansImage, source: 'upload' | 'history' = 'history'): Promise<void> {
     if (!image.blob) return;
     const extension = image.blob.type === 'image/png' ? 'png' : image.blob.type === 'image/jpeg' ? 'jpg' : 'webp';
     const file = new File([image.blob], `history-${image.UUID || Date.now()}.${extension}`, {
@@ -595,7 +661,7 @@ export class VideoComponent implements OnInit, OnDestroy {
     if (this.pickerTarget === 'reference') {
       await this.referenceInputs?.addFiles([file], 'image', 'history');
     } else {
-      await this.setFrame(file, this.pickerTarget, 'history');
+      await this.setFrame(file, this.pickerTarget, source);
     }
     this.runInView(() => this.closeHistory());
   }
@@ -676,11 +742,16 @@ export class VideoComponent implements OnInit, OnDestroy {
           this.cameraMotion = 'auto';
           this.showAdvancedCameraOptions = false;
           this.seed = null;
+          if (this.revealQueuedJob) {
+            this.revealQueuedJob = false;
+            setTimeout(() => document.getElementById('my-videos-title')?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+          }
         });
       },
       error: (error) => {
         this.runInView(() => {
           this.submitting = false;
+          this.revealQueuedJob = false;
           if (error?.status === 409 && error?.error?.detail?.code === 'video_price_changed') {
             if (submittedSelection === this.pricingSelection) {
               this.quoteSubscription?.unsubscribe();

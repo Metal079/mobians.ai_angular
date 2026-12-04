@@ -1,4 +1,4 @@
-import { Component, DestroyRef, ViewChild, inject, signal } from '@angular/core';
+import { Component, DestroyRef, ViewChild, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { AspectRatio } from 'src/_shared/aspect-ratio.interface';
@@ -17,6 +17,7 @@ import { ImageEditorService } from '../image-editor/image-editor.service';
 import { AccountCtaService } from '../auth/account-cta.service';
 import { trackEvent } from '../analytics';
 import { SignupNudgeComponent } from './image-grid/signup-nudge/signup-nudge.component';
+import { DISCORD_INVITE_URL } from '../auth/discord-reward-card.component';
 
 interface HeaderMessage {
   severity: 'success' | 'info' | 'warn' | 'error' | 'secondary' | 'contrast';
@@ -25,8 +26,6 @@ interface HeaderMessage {
   linkText: string;
   linkUrl: string;
 }
-
-const DISCORD_INVITE_URL = 'https://discord.gg/mobians';
 
 @Component({
     selector: 'app-home',
@@ -62,13 +61,32 @@ export class HomeComponent {
   historyRecoveryPending = false;
   showRatingButtons: boolean = false;
   ratingButtonsEligibility: boolean = false;
-  headerMessage: HeaderMessage[] = [{
-    severity: 'info',
-    summary: 'Welcome to Mobians!',
-    detail: 'Join the community on Discord for 100 free credits, plus more in our weekly events!',
-    linkText: 'Click here to join.',
-    linkUrl: DISCORD_INVITE_URL,
-  }];
+  private readonly credits = toSignal(inject(AuthService).credits$, { initialValue: null });
+  /**
+   * The banner above the page. The Discord invitation is for accounts that can still claim its reward
+   * (the same rule as the Account panel's Discord card): the reward needs an account, so a visitor
+   * without one is not told about it, and an account that has claimed it has nothing left to hear.
+   */
+  readonly headerMessage = computed<HeaderMessage[]>(() => {
+    if (this.aprilFools.isAprilFools()) {
+      return [{
+        severity: 'error',
+        summary: '🥚 EGGMAN EMPIRE TAKEOVER',
+        detail: 'All generators have been commandeered by the Eggman Empire. Resistance is futile!',
+        linkText: 'Join the resistance on Discord.',
+        linkUrl: DISCORD_INVITE_URL,
+      }];
+    }
+    const reward = this.credits()?.discordJoinReward;
+    if (!reward || reward.claimed) return [];
+    return [{
+      severity: 'info',
+      summary: 'Welcome to Mobians!',
+      detail: `Join the community on Discord for ${reward.credits} free credits, plus more in our weekly events!`,
+      linkText: 'Click here to join.',
+      linkUrl: DISCORD_INVITE_URL,
+    }];
+  });
   loginInfo: any = null;
 
   constructor(
@@ -98,13 +116,6 @@ export class HomeComponent {
   ngOnInit() {
     if (this.aprilFools.isAprilFools()) {
       this.title = "The Eggman Empire's Premier Roboticization Generator";
-      this.headerMessage = [{
-        severity: 'error',
-        summary: '🥚 EGGMAN EMPIRE TAKEOVER',
-        detail: 'All generators have been commandeered by the Eggman Empire. Resistance is futile!',
-        linkText: 'Join the resistance on Discord.',
-        linkUrl: DISCORD_INVITE_URL,
-      }];
     }
     // Discord userdata check
     this.sharedService.getUserData().pipe(takeUntilDestroyed(this.destroyRef)).subscribe(userData => {

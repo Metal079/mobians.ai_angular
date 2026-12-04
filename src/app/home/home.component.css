@@ -25,9 +25,11 @@
     min-width: 0;
   }
 
-  /* Portrait tablets cannot fit the image plus usable controls side by side.
-     Keep this separate from the established desktop and phone layouts. */
-  @media (min-width: 601px) and (max-width: 1023px) and (hover: none) and (pointer: coarse) {
+  /* Between a phone and a full desktop window (portrait tablets, a browser window snapped to half
+     the screen) the image and usable controls do not fit side by side: stack them. This applies
+     with a mouse too; limited to touch screens, the row was 992px wide in a 768px window and the
+     Generate button sat off screen. */
+  @media (min-width: 601px) and (max-width: 1023px) {
     #generation-space {
       flex-direction: column;
       align-items: center;

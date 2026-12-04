@@ -1,3 +1,8 @@
+<!-- The one place the site's messages show (purchase complete, bonus claimed, errors), on every page.
+     Loaded once the page is idle, like the first-video step below, to keep both out of the first download. -->
+@defer (on idle) {
+  <p-toast [breakpoints]="{ '480px': { width: 'calc(100% - 24px)', right: '12px', left: '12px' } }"></p-toast>
+}
 <router-outlet></router-outlet>
 <app-image-editor></app-image-editor>
 <app-character-save-dialog></app-character-save-dialog>
@@ -6,8 +11,11 @@
   [context]="loginCtaContext"
   (visibleChange)="onLoginModalVisibleChange($event)">
 </app-login-modal>
-<!-- One-time welcome for a new account (shown to half of them; see the component). -->
-<app-welcome-dialog></app-welcome-dialog>
+<!-- A brand-new account's first step: pick a picture and a first video is queued (see the component).
+     It reads the finished sign-in when it loads, so arriving a moment late loses nothing. -->
+@defer (on idle) {
+  <app-first-video-dialog></app-first-video-dialog>
+}
 <!-- One-tap opt-out for people who arrive from a reminder or news notification. -->
 <app-push-opt-out></app-push-opt-out>
 <!-- Opened from the bell in the Image / Video / Characters switch. -->
@@ -22,6 +30,6 @@
 <!-- Floating user menu (always available) -->
 @if (!hideFloatingMenu) {
   <div class="floating-menu" style="position: fixed; right: .5rem; bottom: .5rem; z-index: 1000;">
-    <app-profile-menu [startMinimized]="minimizeFloatingMenu" (loginRequest)="openLoginPrompt()"></app-profile-menu>
+    <app-profile-menu [startMinimized]="minimizeFloatingMenu" (loginRequest)="openLoginPrompt($event)"></app-profile-menu>
   </div>
 }

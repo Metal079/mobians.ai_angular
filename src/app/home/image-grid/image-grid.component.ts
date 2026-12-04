@@ -1,4 +1,5 @@
-import { ChangeDetectorRef, Component, ElementRef, EventEmitter, HostListener, Input, OnChanges, OnDestroy, Output, ViewChild, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, ElementRef, EventEmitter, HostListener, Input, OnChanges, OnDestroy, Output, ViewChild, computed, inject } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { ImageEditorService } from '../../image-editor/image-editor.service';
 import { SimpleChanges } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -6,7 +7,7 @@ import { AspectRatio } from 'src/_shared/aspect-ratio.interface';
 import { MobiansImage } from 'src/_shared/mobians-image.interface';
 import { v4 as uuidv4 } from 'uuid';
 import { SharedService } from 'src/app/shared.service';
-import { Subscription } from 'rxjs';
+import { Subscription, map } from 'rxjs';
 import { InpaintingMaskService } from 'src/app/inpainting-mask.service';
 import { BlobMigrationService } from 'src/app/blob-migration.service';
 import { buildImageMetadata } from 'src/app/image-metadata';
@@ -19,6 +20,8 @@ import { VideoHandoffService } from 'src/app/video/video-handoff.service';
 import { NotifyMeComponent } from 'src/app/notifications/notify-me.component';
 import { CharactersService, CharacterSaveSource } from 'src/app/characters/characters.service';
 import { supportsLocalHistory } from 'src/app/history-storage';
+import { StarterBlockComponent } from './starter-block/starter-block.component';
+import { StarterCharacter } from 'src/app/starter-characters';
 
 
 @Component({
@@ -26,13 +29,26 @@ import { supportsLocalHistory } from 'src/app/history-storage';
     templateUrl: './image-grid.component.html',
     styleUrls: ['./image-grid.component.css'],
     standalone: true,
-    imports: [CommonModule, RingGameComponent, RingLeaderboardComponent, SignupNudgeComponent, NotifyMeComponent]
+    imports: [CommonModule, RingGameComponent, RingLeaderboardComponent, SignupNudgeComponent, NotifyMeComponent, StarterBlockComponent]
 })
 export class ImageGridComponent implements OnDestroy {
   private readonly cdr = inject(ChangeDetectorRef);
   readonly imageEditor = inject(ImageEditorService);
   private readonly videoHandoff = inject(VideoHandoffService);
   private readonly characters = inject(CharactersService);
+
+  // --- Examples for a first-time visitor, in place of the empty grid's "type a prompt" line. ---
+  private readonly visitor = inject(SharedService);
+  private readonly signedIn = toSignal(this.visitor.getUserData().pipe(map(user => !!user)), { initialValue: !!this.visitor.getUserDataValue() });
+  private readonly promptText = toSignal(this.visitor.getPrompt(), { initialValue: this.visitor.getPromptValue() });
+  /**
+   * Only for visitors with no account and nothing in the prompt box: an example never replaces text
+   * someone typed, and people who know the site keep the plain empty grid.
+   */
+  readonly showStarters = computed(() => !this.signedIn() && !(this.promptText() ?? '').trim());
+  /** An example was tapped: the options panel writes its prompt and starts a free generation. */
+  @Output() exampleChosen = new EventEmitter<StarterCharacter>();
+
   editWithAI(image: MobiansImage, event: Event) { event.stopPropagation(); this.imageEditor.open({ image }); }
 
   /**

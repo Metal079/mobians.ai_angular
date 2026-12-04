@@ -10,6 +10,7 @@ const GA_MEASUREMENT_ID = 'G-NQ1MYQTHLM';
 
 export interface AnalyticsWindow {
   gtag?: (...args: unknown[]) => void;
+  localStorage?: Pick<Storage, 'getItem' | 'setItem'>;
 }
 
 export type AnalyticsEventName =
@@ -18,7 +19,9 @@ export type AnalyticsEventName =
   | 'animate_click'
   | 'discord_link_click'
   | 'push_opt_in'
-  | 'welcome_dialog_action';
+  | 'starter_tile_click'        // an example tapped in the empty image grid
+  | 'first_image_submit'        // this browser's first image job (trackFirst)
+  | 'first_video_step';         // the new-account step: shown / video / picture / later / submitted / not_submitted
 
 export type AnalyticsParams = Record<string, string | number | boolean>;
 
@@ -50,6 +53,23 @@ export function trackEvent(
   browser: AnalyticsWindow | undefined = defaultBrowser()
 ): void {
   send(browser, name, { ...params, send_to: GA_MEASUREMENT_ID });
+}
+
+/** Like trackEvent, but only the first time in this browser (remembered in localStorage). */
+export function trackFirst(
+  name: AnalyticsEventName,
+  params: AnalyticsParams = {},
+  browser: AnalyticsWindow | undefined = defaultBrowser()
+): void {
+  const key = `analytics-once:${name}`;
+  try {
+    const storage = browser?.localStorage;
+    if (!storage || storage.getItem(key)) return;
+    storage.setItem(key, '1');
+  } catch {
+    return;   // Storage blocked: better to send nothing than the same "first" on every visit.
+  }
+  trackEvent(name, params, browser);
 }
 
 /**

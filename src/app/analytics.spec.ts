@@ -1,4 +1,4 @@
-import { AnalyticsWindow, CreditPurchase, trackEvent, trackPurchase } from './analytics';
+import { AnalyticsWindow, CreditPurchase, trackEvent, trackFirst, trackPurchase } from './analytics';
 
 describe('analytics', () => {
   let tag: jasmine.Spy;
@@ -39,6 +39,24 @@ describe('analytics', () => {
   it('ignores purchases without an order id or a price', () => {
     trackPurchase({ ...purchase, orderId: '' }, 'AW-1/label', browser);
     trackPurchase({ ...purchase, priceUsd: 0 }, 'AW-1/label', browser);
+    expect(tag).not.toHaveBeenCalled();
+  });
+
+  it('sends a "first time" event once per browser', () => {
+    const stored = new Map<string, string>();
+    browser.localStorage = { getItem: key => stored.get(key) ?? null, setItem: (key, value) => void stored.set(key, value) };
+    trackFirst('first_image_submit', { signed_in: false }, browser);
+    trackFirst('first_image_submit', { signed_in: true }, browser);
+    expect(tag.calls.allArgs()).toEqual([['event', 'first_image_submit', { signed_in: false, send_to: 'G-NQ1MYQTHLM' }]]);
+    trackFirst('first_video_step', {}, browser);            // a different event has its own first time
+    expect(tag).toHaveBeenCalledTimes(2);
+  });
+
+  it('sends no "first time" event when it cannot remember having sent it', () => {
+    trackFirst('first_image_submit', {}, browser);          // no storage at all
+    browser.localStorage = { getItem: () => { throw new Error('blocked'); }, setItem: () => {} };
+    expect(() => trackFirst('first_image_submit', {}, browser)).not.toThrow();
+    expect(() => trackFirst('first_image_submit', {}, undefined)).not.toThrow();
     expect(tag).not.toHaveBeenCalled();
   });
 

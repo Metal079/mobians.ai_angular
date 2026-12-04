@@ -15,10 +15,12 @@ describe('HomeComponent', () => {
   let fixture: ComponentFixture<HomeComponent>;
   let editor: any;
   let gridImages: BehaviorSubject<unknown[]>;
+  let credits: BehaviorSubject<any>;
   let generationsStarted: number;
 
   beforeEach(async () => {
     gridImages = new BehaviorSubject<unknown[]>([]);
+    credits = new BehaviorSubject<any>(null);
     generationsStarted = 0;
     editor = { presentation: signal('dialog'), available: signal(true), context: signal(null),
       refresh: jasmine.createSpy().and.resolveTo(), showInline: jasmine.createSpy().and.callFake(() => editor.presentation.set('inline')),
@@ -28,7 +30,7 @@ describe('HomeComponent', () => {
       providers: [
         { provide: ImageEditorService, useValue: editor },
         { provide: AccountCtaService, useValue: { requestLogin: jasmine.createSpy() } },
-        { provide: AuthService, useValue: { isLoggedIn: jasmine.createSpy().and.returnValue(true) } },
+        { provide: AuthService, useValue: { isLoggedIn: jasmine.createSpy().and.returnValue(true), credits$: credits.asObservable() } },
         { provide: StableDiffusionService, useValue: {} },
         { provide: AprilFoolsService, useValue: { isAprilFools: () => false } },
         {
@@ -53,15 +55,32 @@ describe('HomeComponent', () => {
     expect(component).toBeTruthy();
   });
 
-  it('shows the Discord banner on every visit, with a link that opens Discord and is counted', () => {
+  it('keeps the Discord invitation for accounts that can still claim its reward', () => {
+    const banner = (): HTMLElement | null => fixture.nativeElement.querySelector('p-message');
+    fixture.detectChanges();
+    expect(banner()).toBeNull();                              // a visitor with no account: the reward needs one
+
+    credits.next({ credits: 200, canClaimDailyBonus: false, dailyBonusStreak: 0 });
+    fixture.detectChanges();
+    expect(banner()).toBeNull();                              // the server has no reward to offer this account
+
+    credits.next({ credits: 200, canClaimDailyBonus: false, dailyBonusStreak: 0, discordJoinReward: { claimed: false, credits: 100 } });
+    fixture.detectChanges();
+    expect(banner()!.textContent).toContain('Welcome to Mobians! Join the community on Discord for 100 free credits');
+
+    credits.next({ credits: 300, canClaimDailyBonus: false, dailyBonusStreak: 0, discordJoinReward: { claimed: true, credits: 100 } });
+    fixture.detectChanges();
+    expect(banner()).toBeNull();                              // claimed: nothing left to tell them
+  });
+
+  it('opens Discord from the banner link and counts the click', () => {
     const tag = jasmine.createSpy('gtag');
     const originalTag = (window as any).gtag;
     (window as any).gtag = tag;
     try {
+      credits.next({ credits: 200, canClaimDailyBonus: false, dailyBonusStreak: 0, discordJoinReward: { claimed: false, credits: 100 } });
       fixture.detectChanges();
-      const banner: HTMLElement = fixture.nativeElement.querySelector('p-message');
-      expect(banner.textContent).toContain('Welcome to Mobians! Join the community on Discord');
-      const link: HTMLAnchorElement = banner.querySelector('a')!;
+      const link: HTMLAnchorElement = fixture.nativeElement.querySelector('p-message a')!;
       expect(link.href).toBe('https://discord.gg/mobians');
       expect(link.target).toBe('_blank');
 
@@ -69,8 +88,6 @@ describe('HomeComponent', () => {
       link.click();
       expect(tag).toHaveBeenCalledOnceWith('event', 'discord_link_click',
         { placement: 'home_banner', send_to: 'G-NQ1MYQTHLM' });
-      // Nothing is stored about the banner, so it is there again on the next visit.
-      expect(Object.keys(localStorage).some(key => key.includes('banner'))).toBeFalse();
     } finally {
       if (originalTag === undefined) delete (window as any).gtag;
       else (window as any).gtag = originalTag;

@@ -1,0 +1,32 @@
+.first-video { display: grid; gap: .6rem; padding: .1rem 0 .2rem; }
+.first-video-lead { margin: 0; }
+.first-video-step { margin: .35rem 0 0; font-size: .95rem; font-weight: 700; }
+
+/* Four across: one row of starters, two rows when the person's own pictures come first. */
+.first-video-pictures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .45rem; }
+.first-video-picture {
+  position: relative; aspect-ratio: 1; padding: 0; overflow: hidden; cursor: pointer;
+  border: 0; border-radius: 12px; background: color-mix(in srgb, currentColor 10%, transparent);
+  outline: 2px solid transparent; outline-offset: 2px;
+}
+/* A tall picture is cut from the upper part, where the face is. */
+.first-video-picture img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 15%; }
+.first-video-picture.selected { outline-color: var(--theme-primary-outline, #2f6fd6); box-shadow: 0 0 0 5px color-mix(in srgb, var(--theme-primary, #2f6fd6) 28%, transparent); }
+.first-video-picture:not(.selected) img { opacity: .78; }
+.first-video-picture:focus-visible { outline-color: currentColor; }
+.first-video-yours {
+  position: absolute; left: 4px; bottom: 4px; padding: .05rem .4rem; border-radius: 999px;
+  background: rgba(0, 0, 0, .68); color: #fff; font-size: .68rem; font-weight: 700;
+}
+
+.first-video-own {
+  width: 100%; min-height: 4.6rem; padding: .6rem .7rem; resize: vertical; font: inherit; font-size: .95rem; line-height: 1.35;
+  border: 1px solid var(--theme-input-border, #9db7db); border-radius: 12px; outline: none;
+  background: var(--theme-input-bg, #fff); color: var(--theme-input-text, #0f172a);
+}
+.first-video-own::placeholder { color: var(--theme-input-placeholder, #5f6f85); }
+.first-video-own:focus { border-color: var(--theme-primary-outline, #2f6fd6); box-shadow: 0 0 0 3px var(--theme-input-focus-ring, rgba(47, 111, 214, .25)); }
+.first-video-problem { margin: 0; color: var(--p-red-500, #dc2626); font-size: .88rem; }
+.first-video-primary { margin-top: .4rem; }
+.first-video-note { margin: -.2rem 0 0; font-size: .82rem; color: var(--text-color-secondary); }
+.first-video-other { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem; }

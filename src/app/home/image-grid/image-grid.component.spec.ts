@@ -16,8 +16,17 @@ describe('ImageGridComponent', () => {
   let sharedServiceStub: any;
   let blobMigrationServiceStub: any;
 
+  let visitorAccount: BehaviorSubject<any>;
+  let promptBox: BehaviorSubject<string>;
+
   beforeEach(async () => {
+    visitorAccount = new BehaviorSubject<any>(null);
+    promptBox = new BehaviorSubject<string>('');
     sharedServiceStub = {
+      getUserData: () => visitorAccount.asObservable(),
+      getUserDataValue: () => visitorAccount.getValue(),
+      getPrompt: () => promptBox.asObservable(),
+      getPromptValue: () => promptBox.getValue(),
       getImages: () => of([]),
       getDownloadSlots: () => of(null),
       getImagesValue: () => [],
@@ -63,6 +72,27 @@ describe('ImageGridComponent', () => {
 
     fixture = TestBed.createComponent(ImageGridComponent);
     component = fixture.componentInstance;
+  });
+
+  it('offers the examples only to a visitor with no account and an empty prompt box', () => {
+    expect(component.showStarters()).toBeTrue();
+    promptBox.next('  ');                                   // spaces are still nothing typed
+    expect(component.showStarters()).toBeTrue();
+    promptBox.next('a green fox');                          // their own words: an example must not replace them
+    expect(component.showStarters()).toBeFalse();
+    promptBox.next('');
+    visitorAccount.next({ user_id: 'user-1' });             // someone who knows the site keeps the plain grid
+    expect(component.showStarters()).toBeFalse();
+    visitorAccount.next(null);
+    expect(component.showStarters()).toBeTrue();
+  });
+
+  it('passes a tapped example on to the page', () => {
+    const chosen: unknown[] = [];
+    component.exampleChosen.subscribe(example => chosen.push(example));
+    const example = { id: 'red-panda', name: 'Skater red panda', alt: '', prompt: 'mobian, red panda' };
+    component.exampleChosen.emit(example);
+    expect(chosen).toEqual([example]);
   });
 
   it('should create', () => {

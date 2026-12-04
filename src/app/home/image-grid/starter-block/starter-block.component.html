@@ -1,0 +1,20 @@
+<!-- Clicks stay here: the grid behind opens a file picker when its empty area is clicked. -->
+<section class="starter-block" aria-labelledby="starter-block-title" (click)="$event.stopPropagation()">
+  <!-- All three kinds the site makes are named, so furry and anime fans know they are in the right place too. -->
+  <h2 class="starter-title" id="starter-block-title">Make your own Sonic-style, furry or anime character</h2>
+  <p class="starter-lead">Free, no account needed. Tap one to start.</p>
+  <!-- Takes whatever height the text leaves, and sizes the tiles from that (see the stylesheet). -->
+  <div class="starter-tiles-area">
+    <div class="starter-tiles">
+      @for (example of examples; track example.id) {
+        <button type="button" class="starter-tile" (click)="chosen.emit(example)" [attr.aria-label]="'Make your own ' + example.name">
+          <img [src]="thumbnail(example)" [alt]="example.alt" width="384" height="384" decoding="async">
+          <span class="starter-name" aria-hidden="true">{{ example.name }}</span>
+        </button>
+      }
+    </div>
+  </div>
+  <button type="button" class="starter-reference" (click)="referenceRequested.emit()">
+    <i class="bi bi-image" aria-hidden="true"></i> Or start from a picture of your own
+  </button>
+</section>

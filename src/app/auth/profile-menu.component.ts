@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, OnInit, OnDestroy, Output, EventEmitter, Input, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, OnDestroy, Output, EventEmitter, Input, effect, inject, untracked } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { asyncScheduler, observeOn, Subscription } from 'rxjs';
@@ -19,7 +19,8 @@ import { DiscordRewardCardComponent } from './discord-reward-card.component';
     imports: [CommonModule, RouterLink, ButtonModule, NotificationSettingsComponent, DiscordRewardCardComponent]
 })
 export class ProfileMenuComponent implements OnInit, OnDestroy {
-  @Output() loginRequest = new EventEmitter<void>();
+  /** Asks for the sign-in dialog. The value says which control was used, so sign-ups can be traced to it. */
+  @Output() loginRequest = new EventEmitter<'panel' | 'panel-bar'>();
   private readonly notifications = inject(NotificationService);
   /** Set after a daily claim, to offer a reminder while the streak is on the person's mind. */
   justClaimedDaily = false;
@@ -36,6 +37,10 @@ export class ProfileMenuComponent implements OnInit, OnDestroy {
   hasGoogle = false;
   isAdmin = false;
   isMinimized = false;
+  /** The panel is small because the person is signed in (not by their own tap, the page, or a generation). */
+  private collapsedForSignIn = false;
+  /** A generation has started on this phone since the page opened; see showSignupBar. */
+  private madeRoomForGeneration = false;
   userName: string | null = null;
   credits = 0;
   canClaimDailyBonus = false;
@@ -66,10 +71,30 @@ export class ProfileMenuComponent implements OnInit, OnDestroy {
     private cdr: ChangeDetectorRef
   ) {}
 
+  /**
+   * Coming back from "Connect & claim", the answer (credits added, or "we couldn't see you in the server")
+   * is in the Discord card inside this panel, so the panel opens for it even though the person is signed in.
+   */
+  private readonly showDiscordRewardAnswer = effect(() => {
+    if (this.hasDiscordRewardAnswer()) {
+      untracked(() => {
+        this.isMinimized = false;
+        this.collapsedForSignIn = false;
+        this.cdr.markForCheck();
+      });
+    }
+  });
+
   ngOnInit() {
+    // Known at once for a returning visitor (the saved sign-in), so the panel does not open and then shrink.
+    this.followSignIn(!!this.auth.isLoggedIn());
+    // A visitor on a phone starts with the one-line sign-up bar (see showSignupBar): open, this panel
+    // covered the prompt box and the Generate button, the first things a new visitor needs.
+    if (!this.isLoggedIn && !this.isMinimized && this.isPhoneWidth()) this.isMinimized = true;
+
     // Subscribe to user data changes
     const userSub = this.shared.getUserData().pipe(observeOn(asyncScheduler)).subscribe(user => {
-      this.isLoggedIn = !!user && (!!user.discord_user_id || !!user.google_user_id || !!user.user_id);
+      this.followSignIn(!!user && (!!user.discord_user_id || !!user.google_user_id || !!user.user_id));
       this.hasDiscord = !!user?.discord_user_id;
       this.hasGoogle = !!user?.google_user_id;
       this.isAdmin = !!user?.has_required_role;
@@ -100,10 +125,12 @@ export class ProfileMenuComponent implements OnInit, OnDestroy {
     // On a phone this panel floats over the lower part of the picture area, where the queue status, the
     // sign-up card and then the results appear. Make room when a generation starts; the pill reopens it.
     this.subscriptions.push(this.shared.getGenerationStarted().subscribe(() => {
-      if (!this.isMinimized && this.isPhoneWidth()) {
-        this.isMinimized = true;
-        this.cdr.markForCheck();
-      }
+      if (!this.isPhoneWidth()) return;
+      // From here the visitor is busy with their picture: the sign-up bar gives way to the small pill too
+      // (the wait screen and the results carry their own sign-up prompt).
+      this.madeRoomForGeneration = true;
+      this.isMinimized = true;
+      this.cdr.markForCheck();
     }));
 
     // Refresh credits on init if logged in
@@ -174,12 +201,45 @@ export class ProfileMenuComponent implements OnInit, OnDestroy {
     }
   }
 
-  login() {
-    this.loginRequest.emit();
+  login(source: 'panel' | 'panel-bar' = 'panel') {
+    this.loginRequest.emit(source);
+  }
+
+  /**
+   * Signed out on a phone, the collapsed panel is a one-line sign-up offer ("200 free credits · Sign up")
+   * instead of the bare account icon: the offer stays in view without covering the page. Its arrow
+   * opens the full panel. Once a generation starts it shrinks to the icon like any collapsed panel,
+   * out of the way of the prompt and the results. Wider screens keep the open panel, which has room there.
+   */
+  get showSignupBar(): boolean {
+    return !this.isLoggedIn && this.isPhoneWidth() && !this.madeRoomForGeneration;
   }
 
   toggleMinimize() {
     this.isMinimized = !this.isMinimized;
+    this.collapsedForSignIn = false;       // the person's own choice stands from here on
+  }
+
+  /**
+   * Signed in, the panel starts as the small pill (credits, and a dot when the daily bonus is waiting): it
+   * covers the page, most of all on a phone. Signed out it stays open, because it is the sign-up offer.
+   */
+  private followSignIn(signedIn: boolean): void {
+    const was = this.isLoggedIn;
+    this.isLoggedIn = signedIn;
+    if (signedIn && !was && !this.isMinimized && !this.hasDiscordRewardAnswer()) {
+      this.isMinimized = true;
+      this.collapsedForSignIn = true;
+    } else if (!signedIn && was && this.collapsedForSignIn) {
+      // Signed out again (or the saved sign-in had expired): the offer returns, as the one-line bar on a phone.
+      this.isMinimized = this.isPhoneWidth();
+      this.collapsedForSignIn = false;
+    }
+  }
+
+  private hasDiscordRewardAnswer(): boolean {
+    const status = this.auth.authOutcome()?.response?.['discord_reward']?.status;
+    return status === 'granted' || status === 'not_member';
   }
 
   /** Narrow enough that the panel sits on top of the page's single column (its own method so tests can decide). */

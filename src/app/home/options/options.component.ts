@@ -36,12 +36,13 @@ import { GenerationOptionsPanelComponent } from './generation-options-panel/gene
 import { LorasPanelComponent } from './loras-panel/loras-panel.component';
 import { DynamicPromptApplyEvent, DynamicPromptHelperComponent } from './dynamic-prompt-helper/dynamic-prompt-helper.component';
 import { ButtonModule } from 'primeng/button';
-import { ToastModule } from 'primeng/toast';
 import { TooltipModule } from 'primeng/tooltip';
 import { TextareaModule } from 'primeng/textarea';
 import { HintComponent } from 'src/app/hint/hint.component';
 import { AprilFoolsService } from 'src/app/april-fools.service';
 import { AccountCtaService } from 'src/app/auth/account-cta.service';
+import { trackEvent, trackFirst } from 'src/app/analytics';
+import { StarterCharacter } from 'src/app/starter-characters';
 import { DynamicPromptLibraryStateService } from 'src/app/dynamic-prompt-library-state.service';
 import { CharacterHandoff, CharacterLink, CharactersService, CharacterUnlinkReason, characterPrompt } from 'src/app/characters/characters.service';
 import { addCharacterText, insertableCharacterText } from 'src/app/characters/character-prompt-merge';
@@ -74,7 +75,6 @@ interface PendingGenerationJob {
       CommonModule,
       FormsModule,
       RouterOutlet,
-      ToastModule,
       ButtonModule,
       TooltipModule,
       TextareaModule,
@@ -115,6 +115,8 @@ export class OptionsComponent implements OnInit {
   modelsLoading = true;
   modelsLoadError = false;
   private modelRequestInFlight = false;
+  /** An example was tapped before the model list arrived; it generates as soon as the list is in. */
+  private exampleWaitingForModels = false;
 
   get canGenerate(): boolean {
     return !this.imageEditor.pending() && this.enableGenerationButton && !this.hasPendingJob && !this.submissionInProgress && !this.cancelInProgress
@@ -739,7 +741,26 @@ export class OptionsComponent implements OnInit {
       this.modelRequestInFlight = false;
       this.modelsLoading = false;
       if (!this.componentDestroyed) this.cdr.markForCheck();
+      if (this.exampleWaitingForModels) {
+        this.exampleWaitingForModels = false;
+        if (!this.modelsLoadError && !this.componentDestroyed) void this.submitJob();
+      }
     }
+  }
+
+  /**
+   * A first-time visitor tapped an example in the empty image grid (StarterBlockComponent): its prompt
+   * goes into the prompt box and a generation starts on the queue they are on, so a first image
+   * needs no typing.
+   */
+  startFromExample(example: StarterCharacter): void {
+    trackEvent('starter_tile_click', { example: example.id });
+    this.onPromptInputChange(example.prompt);
+    if (this.modelsLoading) {
+      this.exampleWaitingForModels = true;
+      return;
+    }
+    void this.submitJob();
   }
 
   async ngOnInit() {
@@ -770,6 +791,8 @@ export class OptionsComponent implements OnInit {
 
     await this.loadSettings();
     if (this.componentDestroyed) return;
+    // Publish a saved prompt at once: the image grid offers examples only while the prompt box is empty.
+    this.updateSharedPrompt();
 
     // History and uploads must update the reference controls even while models load.
     this.referenceImageSubscription = this.sharedService.getReferenceImage().subscribe(image => {
@@ -1941,6 +1964,8 @@ export class OptionsComponent implements OnInit {
       .subscribe(
         response => {
           this.submissionInProgress = false;
+          // This browser's first accepted image job: the step between landing and signing up or making a video.
+          trackFirst('first_image_submit', { signed_in: !!this.authService.isLoggedIn() });
           // Update credits if priority queue was used
           if (response.credits_remaining !== undefined) {
             this.authService.updateCredits(response.credits_remaining);

@@ -2,6 +2,7 @@ import { ChangeDetectorRef, NgZone } from '@angular/core';
 import { fakeAsync, tick, TestBed } from '@angular/core/testing';
 import { CharactersService } from '../characters/characters.service';
 import { VideoHandoffService } from './video-handoff.service';
+import { ImageHistoryReaderService } from '../image-history-reader.service';
 import { NEVER, of, Subject, throwError } from 'rxjs';
 import { AccountCtaService } from '../auth/account-cta.service';
 import { AuthService } from '../auth/auth.service';
@@ -17,7 +18,8 @@ describe('VideoComponent', () => {
   let changeDetector: jasmine.SpyObj<ChangeDetectorRef>;
   let accountCta: jasmine.SpyObj<AccountCtaService>;
   let zone: NgZone;
-  let handoff: { take: jasmine.Spy; takePickerRequest: jasmine.Spy };
+  let handoff: { take: jasmine.Spy; takeSignInRequest: jasmine.Spy };
+  let history: { image: jasmine.Spy };
 
   function createPngFile(name = 'frame.png'): File {
     const base64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
@@ -31,10 +33,12 @@ describe('VideoComponent', () => {
   }
 
   beforeEach(() => {
-    handoff = { take: jasmine.createSpy('take').and.returnValue(null), takePickerRequest: jasmine.createSpy('takePickerRequest').and.returnValue(false) };
+    handoff = { take: jasmine.createSpy('take').and.returnValue(null), takeSignInRequest: jasmine.createSpy('takeSignInRequest').and.returnValue(null) };
+    history = { image: jasmine.createSpy('image').and.resolveTo(null) };
     TestBed.configureTestingModule({ providers: [
       { provide: CharactersService, useValue: { takeVideoHandoff: () => null } },
       { provide: VideoHandoffService, useValue: handoff },
+      { provide: ImageHistoryReaderService, useValue: history },
     ] });
     videoService = jasmine.createSpyObj<VideoGenerationService>('VideoGenerationService', ['listJobs', 'submitJob', 'cancelJob', 'getQuote', 'getConfig']);
     changeDetector = jasmine.createSpyObj<ChangeDetectorRef>('ChangeDetectorRef', ['detectChanges', 'markForCheck']);
@@ -46,27 +50,122 @@ describe('VideoComponent', () => {
     component = createComponent();
   });
 
-  it('starts from an image handed over by the image page', () => {
+  const frame = (source: 'upload' | 'history' = 'history') =>
+    ({ file: createPngFile(), previewUrl: 'blob:first', width: 768, height: 768, source });
+
+  it('starts from an image handed over by the image page', async () => {
     const image = { UUID: 'grid-1', width: 512, height: 512, blob: new Blob(['png'], { type: 'image/png' }) };
-    handoff.take.and.returnValue(image);
+    handoff.take.and.returnValue({ image });
     const selected = spyOn(component, 'onHistoryImageSelected').and.resolveTo();
     const picker = spyOn(component, 'openHistory');
-    component.acceptHandedImage();
-    expect(selected).toHaveBeenCalledOnceWith(image as any);
+    await component.acceptHandedImage();
+    expect(selected).toHaveBeenCalledOnceWith(image as any, undefined);
     expect(picker).not.toHaveBeenCalled();
+    expect(videoService.submitJob).not.toHaveBeenCalled();   // only the first-video step asks for that
   });
 
-  it('opens the image-history picker for someone who had to sign in on the way', () => {
+  it('brings back the picture someone chose before they had to sign in, or offers their image history', async () => {
     const picker = spyOn(component, 'openHistory');
+    const selected = spyOn(component, 'onHistoryImageSelected').and.callFake(async () => { component.firstFrame = frame(); });
     authService.isLoggedIn.and.returnValue(true);
-    component.acceptHandedImage();
+    await component.acceptHandedImage();
     expect(picker).not.toHaveBeenCalled();              // nothing was asked for
-    handoff.takePickerRequest.and.returnValue(true);
-    component.acceptHandedImage();
+
+    const image = { UUID: 'grid-1', width: 512, height: 512, blob: new Blob(['png'], { type: 'image/png' }) };
+    handoff.takeSignInRequest.and.returnValue({ imageId: 'grid-1' });
+    history.image.and.resolveTo(image);
+    await component.acceptHandedImage();
+    expect(history.image).toHaveBeenCalledOnceWith('grid-1');
+    expect(selected).toHaveBeenCalledOnceWith(image as any);
+    expect(picker).not.toHaveBeenCalled();              // their picture is the first frame already
+
+    component.firstFrame = null;
+    history.image.and.resolveTo(null);                  // no longer in this browser
+    await component.acceptHandedImage();
     expect(picker).toHaveBeenCalledOnceWith('first');
+
+    handoff.takeSignInRequest.and.returnValue({});      // a wish saved without an image
+    await component.acceptHandedImage();
+    expect(picker).toHaveBeenCalledTimes(2);
+
     authService.isLoggedIn.and.returnValue(false);      // still signed out: the sign-in wall shows instead
-    component.acceptHandedImage();
-    expect(picker).toHaveBeenCalledTimes(1);
+    await component.acceptHandedImage();
+    expect(picker).toHaveBeenCalledTimes(2);
+  });
+
+  describe('a video asked for by the first-video step', () => {
+    const image = { UUID: 'starter-red-panda', width: 768, height: 768, blob: new Blob(['webp'], { type: 'image/webp' }) };
+    const config = (changes: object = {}) => ({ prices: { '5': 70 }, durations: [5, 6], active_job_limit: 3, service: { accepting_jobs: true }, ...changes }) as any;
+    let pictureLoads: boolean;
+
+    beforeEach(() => {
+      pictureLoads = true;
+      handoff.take.and.returnValue({ image, source: 'upload', prompt: 'waves hello', audioPrompt: 'a cheerful hello', submit: true, expectedCost: 70 });
+      spyOn(component, 'onHistoryImageSelected').and.callFake(async (_image, source) => {
+        if (pictureLoads) component.firstFrame = frame(source);
+      });
+      authService.isLoggedIn.and.returnValue(true);
+      videoService.submitJob.and.returnValue(NEVER);
+      component.currentCredits = 200;
+      component.configLoading = false;
+    });
+
+    it('is queued as soon as the picture is in, when the price list was there first', async () => {
+      component.config = config();
+      await component.acceptHandedImage();
+      expect(videoService.submitJob).toHaveBeenCalledOnceWith(jasmine.objectContaining({
+        expectedCreditCost: 70, prompt: 'waves hello', audioPrompt: 'a cheerful hello', firstFrameSource: 'upload', durationSeconds: 5, generationMode: 'fl2v',
+      }));
+    });
+
+    it('waits for the price list when the picture is in first, and is queued once only', async () => {
+      component.configLoading = true;
+      await component.acceptHandedImage();
+      expect(videoService.submitJob).not.toHaveBeenCalled();
+      videoService.getConfig.and.returnValue(of(config()));
+      component.loadConfig();
+      expect(videoService.submitJob).toHaveBeenCalledTimes(1);
+      component.submitting = false;
+      component.loadConfig();                             // the page reloads the price list every few seconds
+      component.loadConfig(true);
+      expect(videoService.submitJob).toHaveBeenCalledTimes(1);
+    });
+
+    const blocked: Array<[string, () => void, string]> = [
+      ['the price is not the one shown', () => component.config = config({ prices: { '5': 90 } }), 'The price is now 90 credits.'],
+      ['credits do not cover it', () => { component.config = config(); component.currentCredits = 10; }, 'costs 70 credits and you have 10'],
+      ['video jobs are paused', () => component.config = config({ service: { accepting_jobs: false } }), 'paused right now'],
+      ['the picture could not be loaded', () => { component.config = config(); pictureLoads = false; }, 'could not be loaded'],
+      ['the price list could not be read', () => component.config = null, 'could not be reached'],
+      ['three videos are already running', () => {
+        component.config = config();
+        component.jobs = [1, 2, 3].map(id => ({ id: String(id), status: 'pending' })) as any;
+      }, 'Press Generate video to continue.'],
+    ];
+    for (const [why, arrange, message] of blocked) {
+      it(`is not queued when ${why}: the form stays filled and says so`, async () => {
+        arrange();
+        await component.acceptHandedImage();
+        expect(videoService.submitJob).not.toHaveBeenCalled();
+        expect(accountCta.requestCreditPurchase).not.toHaveBeenCalled();
+        expect(component.errorMessage).toContain(message);
+        expect(component.prompt).toBe('waves hello');
+        component.config = config();                        // things come right later: still the person's own press
+        component.currentCredits = 200;
+        component.jobs = [];
+        videoService.getConfig.and.returnValue(of(config()));
+        component.loadConfig();
+        expect(videoService.submitJob).not.toHaveBeenCalled();
+      });
+    }
+
+    it('keeps a message the page already shows about the picture', async () => {
+      component.config = config();
+      pictureLoads = false;
+      (component.onHistoryImageSelected as jasmine.Spy).and.callFake(async () => { component.errorMessage = 'Frames must be JPEG, PNG, or WebP images.'; });
+      await component.acceptHandedImage();
+      expect(component.errorMessage).toBe('Frames must be JPEG, PNG, or WebP images.');
+    });
   });
 
   it('preserves separate mode prompts and existing uploads when switching', () => {
@@ -761,7 +860,7 @@ describe('VideoComponent length slider rendering', () => {
       imports: [VideoComponent],
       providers: [provideRouter([]),
         { provide: CharactersService, useValue: { takeVideoHandoff: () => null } },
-        { provide: VideoHandoffService, useValue: { take: () => null, takePickerRequest: () => false } },
+        { provide: VideoHandoffService, useValue: { take: () => null, takeSignInRequest: () => null } },
         { provide: VideoGenerationService, useValue: service },
         { provide: AuthService, useValue: { isLoggedIn: () => true } },
         { provide: AccountCtaService, useValue: {} },
@@ -804,7 +903,7 @@ describe('VideoComponent signed-out introduction', () => {
       imports: [VideoComponent],
       providers: [provideRouter([]),
         { provide: CharactersService, useValue: { takeVideoHandoff: () => null } },
-        { provide: VideoHandoffService, useValue: { take: () => null, takePickerRequest: () => false } },
+        { provide: VideoHandoffService, useValue: { take: () => null, takeSignInRequest: () => null } },
         { provide: VideoGenerationService, useValue: jasmine.createSpyObj('VideoGenerationService', ['getQuote']) },
         { provide: AuthService, useValue: { isLoggedIn: () => signedIn } },
         { provide: AccountCtaService, useValue: accountCta },

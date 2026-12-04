@@ -1,9 +1,10 @@
 import { Injectable } from '@angular/core';
 import { Subject } from 'rxjs';
 
-// 'wait-screen', 'results' and 'animate' are the sign-up prompts shown to visitors with no account.
+// 'wait-screen', 'results' and 'animate' are the sign-up prompts shown to visitors with no account;
+// 'panel' is the Login button in the floating Account panel, 'panel-bar' its one-line form on a phone.
 export type LoginCtaReason = 'priority' | 'upscale' | 'hires' | 'session-expired' | 'generic'
-  | 'wait-screen' | 'results' | 'animate';
+  | 'wait-screen' | 'results' | 'animate' | 'panel' | 'panel-bar';
 
 export interface LoginCtaContext {
   reason?: LoginCtaReason;
