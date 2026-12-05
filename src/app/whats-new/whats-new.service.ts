@@ -21,6 +21,14 @@ export interface Announcement {
   published_at: string | null;
 }
 
+/** How many people interacted with a post; each person counts once per kind (backend: announcement_events). */
+export interface AnnouncementStats {
+  views: number;
+  views_signed_in: number;
+  link_clicks: number;
+  push_taps: number;
+}
+
 /** What the admin screen sees in addition. */
 export interface AdminAnnouncement extends Announcement {
   status: 'draft' | 'published' | 'archived';
@@ -29,7 +37,12 @@ export interface AdminAnnouncement extends Announcement {
   discord_posted_at: string | null;
   created_at: string | null;
   updated_at: string | null;
+  /** Null while the server cannot count yet (before its migration). */
+  stats?: AnnouncementStats | null;
 }
+
+/** view: the post's title was on screen; link: its button was clicked; push_tap: its notification was tapped. */
+export type AnnouncementEvent = 'view' | 'link' | 'push_tap';
 
 export interface AdminAnnouncementList {
   announcements: AdminAnnouncement[];
@@ -53,6 +66,11 @@ export interface PublishResult {
 }
 
 const LAST_SEEN_KEY = 'whats-new:last-seen-id';
+/** Events this browser has already reported, so each is sent once. */
+const COUNTED_KEY = 'whats-new:counted';
+const MAX_COUNTED = 300;
+/** The browser's own random id, created by NotificationService; counts people who are not signed in. */
+const BROWSER_ID_KEY = 'notifications-user-id';
 
 @Injectable({ providedIn: 'root' })
 export class WhatsNewService {
@@ -102,13 +120,30 @@ export class WhatsNewService {
 
   /**
    * A news notification was tapped: show the posts straight away. The list is fetched fresh, because the
-   * browser may hold a copy from before the post the notification is about was published.
+   * browser may hold a copy from before the post the notification is about was published. The tap is counted
+   * for `postId` (notifications sent before it was included are about the newest post).
    */
-  async openFromNotification(): Promise<void> {
+  async openFromNotification(postId?: number | null): Promise<void> {
     this.loadStarted = true;
     this.isOpen.set(true);
     await this.refresh(true);
+    const tapped = postId || this.newestId();
+    if (tapped) this.record(tapped, 'push_tap');
     if (this.isOpen()) this.markSeen();
+  }
+
+  /**
+   * Count this person once for a post, for the admin screen's numbers. The server counts an account, or this
+   * browser's own id when signed out. Fire and forget: a failure is only a lost count, tried again next visit.
+   */
+  record(postId: number, kind: AnnouncementEvent): void {
+    const key = `${postId}:${kind}`;
+    if (this.counted.has(key)) return;
+    this.counted.add(key);
+    this.http.post(`${this.base}/announcements/${postId}/events`, { kind, client_id: this.browserId() }).subscribe({
+      next: () => this.saveCounted(),
+      error: () => this.counted.delete(key)
+    });
   }
 
   close(): void {
@@ -135,6 +170,33 @@ export class WhatsNewService {
       return Number(localStorage.getItem(LAST_SEEN_KEY)) || 0;
     } catch {
       return 0;
+    }
+  }
+
+  private readonly counted = new Set<string>(this.readCounted());
+
+  private readCounted(): string[] {
+    try {
+      const stored = JSON.parse(localStorage.getItem(COUNTED_KEY) || '[]');
+      return Array.isArray(stored) ? stored.filter(item => typeof item === 'string') : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private saveCounted(): void {
+    try {
+      localStorage.setItem(COUNTED_KEY, JSON.stringify([...this.counted].slice(-MAX_COUNTED)));
+    } catch {
+      // Storage unavailable: the server ignores repeats anyway.
+    }
+  }
+
+  private browserId(): string | undefined {
+    try {
+      return localStorage.getItem(BROWSER_ID_KEY) || undefined;
+    } catch {
+      return undefined;
     }
   }
 

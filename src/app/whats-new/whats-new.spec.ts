@@ -20,10 +20,15 @@ describe("What's new", () => {
   let http: HttpTestingController;
   let service: WhatsNewService;
   let notifications: any;
+  /** Counting is stubbed except where a test is about it (a real count is a request http.verify would see). */
+  let record: jasmine.Spy;
   const url = environment.apiBaseUrl + '/announcements';
+  const eventsUrl = (id: number) => `${url}/${id}/events`;
+  const frames = async (n = 3) => { for (let i = 0; i < n; i++) await new Promise(done => requestAnimationFrame(() => done(null))); };
 
   beforeEach(() => {
     localStorage.removeItem('whats-new:last-seen-id');
+    localStorage.removeItem('whats-new:counted');
     notifications = {
       supported: true, blockedByBrowser: false, enabled: signal(false), preferences: signal<PushPreferences | null>(null),
       setEnabled: jasmine.createSpy('setEnabled').and.resolveTo(true),
@@ -35,11 +40,13 @@ describe("What's new", () => {
     });
     http = TestBed.inject(HttpTestingController);
     service = TestBed.inject(WhatsNewService);
+    record = spyOn(service, 'record');
   });
 
   afterEach(() => {
     http.verify();
     localStorage.removeItem('whats-new:last-seen-id');
+    localStorage.removeItem('whats-new:counted');
   });
 
   async function loaded(posts: Announcement[]): Promise<void> {
@@ -107,8 +114,41 @@ describe("What's new", () => {
       expect(service.posts().map(p => p.id)).toEqual([4, 3]);
       expect(service.hasUnread()).toBeFalse();
       expect(localStorage.getItem('whats-new:last-seen-id')).toBe('4');
+      expect(record).toHaveBeenCalledOnceWith(4, 'push_tap');   // an older notification without the id: the newest post
       service.load();                              // the bell's ordinary load does not fetch a second time
       http.expectNone(url);
+    });
+
+    it('a tapped news notification is counted for the post it was about', async () => {
+      spyOn(window, 'fetch').and.resolveTo(new Response(JSON.stringify({ announcements: [post(4), post(3)] }), { headers: { 'content-type': 'application/json' } }));
+      await service.openFromNotification(3);
+      expect(record).toHaveBeenCalledOnceWith(3, 'push_tap');
+    });
+
+    it('counts each person once per post and kind, with this browser\'s id, and tries again after a failure', () => {
+      record.and.callThrough();
+      localStorage.setItem('notifications-user-id', 'browser-id-1234');
+      service.record(5, 'view');
+      service.record(5, 'view');
+      const sent = http.expectOne(eventsUrl(5));
+      expect(sent.request.method).toBe('POST');
+      expect(sent.request.body).toEqual({ kind: 'view', client_id: 'browser-id-1234' });
+      sent.flush(null, { status: 204, statusText: 'No Content' });
+      expect(JSON.parse(localStorage.getItem('whats-new:counted')!)).toEqual(['5:view']);
+
+      service.record(5, 'link');
+      http.expectOne(eventsUrl(5)).flush('down', { status: 503, statusText: 'Unavailable' });
+      service.record(5, 'link');                   // the failed one is sent again
+      http.expectOne(eventsUrl(5)).flush(null, { status: 204, statusText: 'No Content' });
+
+      TestBed.resetTestingModule();                // the next visit remembers what was already counted
+      TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+      const nextVisit = TestBed.inject(WhatsNewService);
+      const nextHttp = TestBed.inject(HttpTestingController);
+      nextVisit.record(5, 'view');
+      nextVisit.record(5, 'link');
+      nextHttp.expectNone(eventsUrl(5));
+      nextHttp.verify();
     });
 
     it('shows nothing and can try again when the request fails', async () => {
@@ -226,6 +266,18 @@ describe("What's new", () => {
       button.click();
       expect(navigate).toHaveBeenCalledOnceWith('/video');
       expect(service.isOpen()).toBeFalse();
+      expect(record).toHaveBeenCalledWith(1, 'link');
+    });
+
+    it('counts a post as seen once its title is on screen, and posts further down when scrolled to', async () => {
+      await open([post(2, { body: 'Another line\n'.repeat(100) }), post(1)]);
+      await frames();
+      expect(record).toHaveBeenCalledWith(2, 'view');
+      expect(record).not.toHaveBeenCalledWith(1, 'view');
+      const scroller = document.querySelector<HTMLElement>('.whats-new')!.parentElement!;
+      scroller.scrollTop = scroller.scrollHeight;
+      await frames();
+      expect(record).toHaveBeenCalledWith(1, 'view');
     });
 
     it('opens any other link in a new tab without handing it our window', async () => {
@@ -235,6 +287,9 @@ describe("What's new", () => {
       expect(link.target).toBe('_blank');
       expect(link.rel).toBe('noopener');
       expect(document.querySelector('.whats-new button.link')).toBeNull();
+      link.addEventListener('click', event => event.preventDefault());   // stay on the test page
+      link.click();
+      expect(record).toHaveBeenCalledWith(1, 'link');
     });
 
     it('lets someone ask for news notifications, turning notifications on if they were off', async () => {

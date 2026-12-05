@@ -55,20 +55,23 @@ export class PushOptOutComponent implements OnInit {
     effect(() => {
       const tapped = this.notifications.openedFrom();
       if (!tapped) return;
-      this.arrivedFrom(tapped);
+      this.arrivedFrom(tapped, this.notifications.tappedAnnouncementId);
     });
   }
 
   ngOnInit(): void {
-    const asked = new URLSearchParams(this.addressQuery()).get('push');
-    if (asked === 'reminders' || asked === 'news') this.arrivedFrom(asked);
+    const query = new URLSearchParams(this.addressQuery());
+    const asked = query.get('push');
+    if (asked === 'reminders' || asked === 'news') this.arrivedFrom(asked, Number(query.get('news')) || null);
   }
 
-  private arrivedFrom(tapped: MutableCategory): void {
+  /** `newsId`: the post a news notification was about (its address carries ?news=<id>). */
+  private arrivedFrom(tapped: MutableCategory, newsId: number | null = null): void {
     if (tapped === 'news') {
       this.notifications.openedFrom.set(null);
+      this.notifications.tappedAnnouncementId = null;
       this.forgetAddress();
-      void this.whatsNew.openFromNotification();
+      void this.whatsNew.openFromNotification(newsId);
       return;
     }
     this.finished.set('');
@@ -98,8 +101,8 @@ export class PushOptOutComponent implements OnInit {
     this.forgetAddress();
   }
 
-  /** Drop ?push= from the address so a reload or a shared link does not bring the bar back. */
+  /** Drop ?push= (and ?news=) from the address so a reload or a shared link does not bring the bar back. */
   private forgetAddress(): void {
-    void this.router.navigate([], { queryParams: { push: null }, queryParamsHandling: 'merge', replaceUrl: true });
+    void this.router.navigate([], { queryParams: { push: null, news: null }, queryParamsHandling: 'merge', replaceUrl: true });
   }
 }

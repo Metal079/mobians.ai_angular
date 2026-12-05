@@ -127,6 +127,8 @@ export class NotificationService {
   readonly preferences = signal<PushPreferences | null>(null);
   /** Set when the person tapped a reminder or news notification while the site was open: the opt-out bar shows for it. */
   readonly openedFrom = signal<MutableCategory | null>(null);
+  /** The post a tapped news notification was about (set just before openedFrom), so the tap is counted for it. */
+  tappedAnnouncementId: number | null = null;
 
   constructor(private http: HttpClient, private swPush: SwPush, private pushDevice: PushDevice) {
     // Persist the anonymous id across reloads so the backend can keep
@@ -148,6 +150,7 @@ export class NotificationService {
         const current = this.preferences();
         if (current) void this.adoptPreferences({ ...current, [category]: false });
       } else {
+        this.tappedAnnouncementId = Number(notification?.data?.announcementId) || null;
         this.openedFrom.set(category);
       }
     });

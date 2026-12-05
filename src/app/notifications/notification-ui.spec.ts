@@ -15,6 +15,7 @@ class FakeNotifications {
   enabled = signal(false);
   preferences = signal<PushPreferences | null>(null);
   openedFrom = signal<MutableCategory | null>(null);
+  tappedAnnouncementId: number | null = null;
   subscribeSucceeds = true;
   saveSucceeds = true;
   asked: unknown[] = [];
@@ -282,7 +283,7 @@ describe('notification controls', () => {
       await settle(fixture);
       expect(notifications.asked).toEqual([['setPreferences', { reminders: false }]]);
       expect(text(fixture)).toContain('Daily bonus reminders are off on this device.');
-      expect(router.navigate).toHaveBeenCalledWith([], { queryParams: { push: null }, queryParamsHandling: 'merge', replaceUrl: true });
+      expect(router.navigate).toHaveBeenCalledWith([], { queryParams: { push: null, news: null }, queryParamsHandling: 'merge', replaceUrl: true });
     });
 
     it('also appears when a reminder is tapped while the site is already open, and can simply be closed', async () => {
@@ -302,14 +303,17 @@ describe('notification controls', () => {
     });
 
     it('a news notification opens the posts instead of the bar, from a new tab or an open one', async () => {
-      const fixture = arrive('?push=news');
+      const fixture = arrive('?push=news&news=12');
       expect(text(fixture)).toBe('');
-      expect(whatsNew.openFromNotification).toHaveBeenCalledTimes(1);
-      expect(router.navigate).toHaveBeenCalledWith([], { queryParams: { push: null }, queryParamsHandling: 'merge', replaceUrl: true });
+      expect(whatsNew.openFromNotification).toHaveBeenCalledOnceWith(12);   // the tap is counted for post 12
+      expect(router.navigate).toHaveBeenCalledWith([], { queryParams: { push: null, news: null }, queryParamsHandling: 'merge', replaceUrl: true });
+      notifications.tappedAnnouncementId = 13;
       notifications.openedFrom.set('news');                  // a later tap while the site is open
       fixture.detectChanges();
       expect(text(fixture)).toBe('');
       expect(whatsNew.openFromNotification).toHaveBeenCalledTimes(2);
+      expect(whatsNew.openFromNotification).toHaveBeenCalledWith(13);
+      expect(notifications.tappedAnnouncementId).toBeNull();
       expect(notifications.openedFrom()).toBeNull();
       expect(notifications.asked).toEqual([]);
     });

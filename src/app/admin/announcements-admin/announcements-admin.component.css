@@ -39,6 +39,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #0f9d6b; outline-
 .status[data-status=published] { background: rgb(16 185 129 / 25%); }
 .status[data-status=archived] { background: rgb(239 68 68 / 18%); }
 .meta { font-size: .78rem; opacity: .7; }
+.stats { font-size: .82rem; }
 .preview { margin: .2rem 0 0; font-size: .88rem; white-space: pre-line; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 
 @media (max-width: 640px) {

@@ -49,6 +49,24 @@ describe('AnnouncementsAdminComponent', () => {
     expect(rows[1].meta).toBe('not published');
   });
 
+  it('shows how many people saw each published post, clicked its button and came from its notification', async () => {
+    const stats = { views: 40, views_signed_in: 12, link_clicks: 6, push_taps: 3 };
+    await start({ announcements: [
+      post(3, { status: 'published', published_at: '2026-12-05T18:00:00+00:00', link_url: '/edit', send_push: true, stats }),
+      post(2, { status: 'published', published_at: '2026-11-13T18:00:00+00:00', stats: { ...stats, views: 9, views_signed_in: 2 } }),
+      post(1, { stats: { views: 0, views_signed_in: 0, link_clicks: 0, push_taps: 0 } }),
+      post(4, { status: 'published', published_at: '2026-11-01T18:00:00+00:00', stats: null })
+    ], news_devices: 12, discord_configured: true });
+    const counts = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.posts li'))
+      .map(row => row.querySelector('.stats')?.textContent!.replace(/\s+/g, ' ').trim() ?? null);
+    expect(counts).toEqual([
+      '40 saw it (12 signed in) · 6 clicked the button · 3 came from the notification',
+      '9 saw it (2 signed in)',          // no button and no push: those counts would only be noise
+      null,                              // a draft has had no readers
+      null                               // the server cannot count yet
+    ]);
+  });
+
   it('explains the empty state and a load failure', async () => {
     await start({ announcements: [], news_devices: 0, discord_configured: false });
     expect(text()).toContain('No posts yet.');

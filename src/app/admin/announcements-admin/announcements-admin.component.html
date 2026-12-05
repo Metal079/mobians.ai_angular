@@ -76,6 +76,12 @@
               @if (post.send_push) { · pushed }
               @if (post.discord_posted_at) { · on Discord }
             </span>
+            <!-- How many people interacted, each counted once (backend: announcement_events) -->
+            @if (post.stats; as stats) {
+              @if (post.status !== 'draft') {
+                <span class="stats"><strong>{{ stats.views }}</strong> saw it ({{ stats.views_signed_in }} signed in)@if (post.link_url) { · <strong>{{ stats.link_clicks }}</strong> clicked the button}@if (post.send_push) { · <strong>{{ stats.push_taps }}</strong> came from the notification}</span>
+              }
+            }
             <p class="preview">{{ post.body }}</p>
           </div>
           <div class="post-actions">

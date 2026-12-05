@@ -5,14 +5,16 @@ import { DialogModule } from 'primeng/dialog';
 import { NotificationService } from '../notification.service';
 import { Announcement, WhatsNewService } from './whats-new.service';
 import { AnnouncementBodyComponent } from './announcement-body.component';
+import { AnnouncementSeenDirective } from './announcement-seen.directive';
 
 /**
- * The list of "What's new" posts, opened from the bell.
+ * The list of "What's new" posts, opened from the bell. Seeing a post and clicking its button are counted
+ * once per person for the admin screen (WhatsNewService.record).
  */
 @Component({
   selector: 'app-whats-new-dialog',
   standalone: true,
-  imports: [DialogModule, DatePipe, AnnouncementBodyComponent],
+  imports: [DialogModule, DatePipe, AnnouncementBodyComponent, AnnouncementSeenDirective],
   template: `
     <p-dialog [visible]="whatsNew.isOpen()" (visibleChange)="onVisibleChange($event)" [modal]="true" [closable]="true"
               [focusOnShow]="false" (onShow)="focusNewsStart(newsList)"
@@ -21,7 +23,7 @@ import { AnnouncementBodyComponent } from './announcement-body.component';
       <div #newsList class="whats-new" role="region" aria-label="Announcements" tabindex="-1">
         @for (post of whatsNew.posts(); track post.id) {
           <article class="post">
-            <h3>{{ post.title }}</h3>
+            <h3 [appAnnouncementSeen]="post.id">{{ post.title }}</h3>
             @if (post.published_at) { <time [attr.datetime]="post.published_at">{{ post.published_at | date: 'mediumDate' }}</time> }
             @if (post.body_html) {
               <app-announcement-body class="body" [source]="post.body_html" />
@@ -32,7 +34,7 @@ import { AnnouncementBodyComponent } from './announcement-body.component';
               @if (isOwnPage(post)) {
                 <button type="button" class="link" (click)="openOwnPage(post)">{{ post.link_label || 'Open' }}</button>
               } @else {
-                <a class="link" [href]="post.link_url" target="_blank" rel="noopener">{{ post.link_label || 'Open link' }}</a>
+                <a class="link" [href]="post.link_url" target="_blank" rel="noopener" (click)="whatsNew.record(post.id, 'link')">{{ post.link_label || 'Open link' }}</a>
               }
             }
           </article>
@@ -80,6 +82,7 @@ export class WhatsNewDialogComponent {
   }
 
   openOwnPage(post: Announcement): void {
+    this.whatsNew.record(post.id, 'link');
     this.whatsNew.close();
     void this.router.navigateByUrl(post.link_url!);
   }
