@@ -19,7 +19,7 @@ import { findCatalogLora, REGION_LORA_LIMITS } from './regional-loras';
 import { RegionalPreset, RegionalPresetsService } from './regional-presets.service';
 import {
   clamp, clampBox, cloneRegion, composedRegionPrompt, regionTextWeight, createRegion, newRegionId, normaliseRegionalConfig, promptSnippet,
-  regionalFamily, RegionalFamily, RegionalPayloadOptions, regionalStatus, RegionalStatus, regionColor, REGIONAL_LIMITS, RegionBox,
+  isOnePassFamily, regionalFamily, RegionalFamily, RegionalPayloadOptions, regionalStatus, RegionalStatus, regionColor, REGIONAL_LIMITS, RegionBox,
   regionLoraBudget, regionLoraUsable, resolveRegionalCapability, sharedSubjectTag,
 } from './regional-state';
 import { applyTemplateToConfig, REGIONAL_TEMPLATES, RegionalTemplate } from './regional-templates';
@@ -173,7 +173,7 @@ export class RegionalEditorComponent implements OnChanges, DoCheck, OnDestroy {
   }
 
   get backgroundUrl(): string | null { return this.showBackground ? this.backgroundSource : null; }
-  get inheritApplies(): boolean { return this.family !== 'krea'; }
+  get inheritApplies(): boolean { return !isOnePassFamily(this.family); }
   get inheritAll(): boolean { return this.regions.length ? this.regions.every(region => region.inherit_base_prompt !== false) : true; }
   get inheritMixed(): boolean {
     const on = this.regions.filter(region => region.inherit_base_prompt !== false).length;
@@ -224,7 +224,7 @@ export class RegionalEditorComponent implements OnChanges, DoCheck, OnDestroy {
   isSmall(region: RegionalPromptRegion): boolean { return Math.min(region.width, region.height) < 0.1; }
 
   sharedTag(region: RegionalPromptRegion): string | null {
-    const mainShared = this.family === 'krea' || region.inherit_base_prompt !== false;
+    const mainShared = isOnePassFamily(this.family) || region.inherit_base_prompt !== false;
     return mainShared ? sharedSubjectTag(this.mainPrompt, region.prompt) : null;
   }
 

@@ -114,7 +114,7 @@ export class AdminComponent implements OnInit, OnDestroy {
   uploadingManualLora = false;
   manualLoraModelFile: File | null = null;
   manualLoraPreviewFile: File | null = null;
-  readonly manualLoraBaseModels = ['Pony', 'SD 1.5', 'Illustrious', 'Anima', 'Krea 2'];
+  readonly manualLoraBaseModels = ['Pony', 'SD 1.5', 'Illustrious', 'Anima', 'Krea 2', 'MiniMax H3 Image'];
   manualLoraForm = {
     name: '',
     version: '',

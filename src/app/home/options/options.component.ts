@@ -324,6 +324,11 @@ export class OptionsComponent implements OnInit {
     return jobType;
   }
 
+  /** A text-only model has no region editor at all, unless the model itself takes regions (MiniMax H3 Image). */
+  get regionsUnavailable(): boolean {
+    return this.isTextOnlyModel && !resolveRegionalCapability(this.selectedModelSettings).supported;
+  }
+
   get regionalChipStatus(): RegionalStatus {
     const model = this.selectedModelSettings;
     const config = this.generationRequest?.regional_prompting;
@@ -332,7 +337,7 @@ export class OptionsComponent implements OnInit {
     const loraKey = `${jobLoras.flatMap((lora: any) => loraKeys(lora)).join(',')}|${this.regionalLoraCatalog.catalog().length}`;
     const key = `${model?.model_id}|${jobType}|${this.isTextOnlyModel}|${loraKey}|${JSON.stringify(config ?? null)}`;
     if (this.regionalStatusCache?.key === key) return this.regionalStatusCache.value;
-    const value: RegionalStatus = this.isTextOnlyModel || !model
+    const value: RegionalStatus = this.regionsUnavailable || !model
       ? { kind: 'hidden', label: '', detail: '', count: 0, warnings: [] }
       : regionalStatus(config, resolveRegionalCapability(model), jobType, model.display_name || model.model_id,
         this.regionalPayloadOptions(model.model_id));
@@ -411,7 +416,7 @@ export class OptionsComponent implements OnInit {
     } else {
       this.messageService.add({ severity: 'info', summary: 'Layout reused, regions paused', detail: `${name} does not support regional prompting. The regions are kept and used when you switch to a supported model.`, life: 6000 });
     }
-    if (request.openEditor && !this.isTextOnlyModel) this.regionalEditor.openDialog();
+    if (request.openEditor && !this.regionsUnavailable) this.regionalEditor.openDialog();
     this.cdr.markForCheck();
   }
 

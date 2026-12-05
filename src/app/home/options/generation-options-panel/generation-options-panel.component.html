@@ -18,7 +18,9 @@
       <ng-template #selectedItem let-model>
         <div class="model-select-option">
           <span class="model-select-name">{{ model.display_name || model.model_id }}</span>
-          <span class="model-type-tag">{{ model.base_model }}</span>
+          @if (showsBaseModel(model)) {
+            <span class="model-type-tag">{{ model.base_model }}</span>
+          }
         </div>
       </ng-template>
       <ng-template #item let-model>
@@ -28,7 +30,9 @@
             @if (model.regional?.supported ?? model.supports_regional_prompting) {
               <i class="bi bi-bounding-box model-regional-icon" title="Supports regional prompting" aria-label="Supports regional prompting"></i>
             }
-            <span class="model-type-tag">{{ model.base_model }}</span>
+            @if (showsBaseModel(model)) {
+              <span class="model-type-tag">{{ model.base_model }}</span>
+            }
           </div>
           @if (describeModel(model); as description) {
             <span class="model-select-summary">{{ description.summary }}</span>
@@ -116,7 +120,7 @@
     </div>
     }
 
-    @if (!textOnlyModel) {
+    @if (!textOnlyModel || regionalSupported) {
       <!-- Regional prompting: the full-screen editor (regional-editor/), opened by the Regions button beside the prompt. -->
       <p-dialog styleClass="character-dialog regional-editor-dialog" header="Regional prompting"
         [visible]="regionalEditor.dialogOpen()" (visibleChange)="!$event && closeRegionalDialog()"

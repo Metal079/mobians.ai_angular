@@ -1,12 +1,17 @@
 import {
   buildRegionalPayload, clampBox, cloneRegionalConfig, composedRegionPrompt, regionTextWeight, createRegion, describeRegionLoraSkips, emptyRegionalConfig,
   normaliseRegionalConfig, regionalStatus, regionLoraBudget, resolveRegionalCapability, sharedSubjectTag, REGIONAL_JOB_TYPES,
+  isOnePassFamily, regionalFamily,
 } from './regional-state';
 
 const sdxl = { model_id: 'novaMobianXL_v20', display_name: 'novaMobianXL_v20', base_model: 'Illustrious', supports_regional_prompting: true };
 const anima = { model_id: 'RDBT-Anima', display_name: 'RDBT-Anima', base_model: 'Anima', supports_regional_prompting: true };
 const krea = { model_id: 'Kroma-Krea2', display_name: 'Kroma Krea 2', base_model: 'Krea 2', supports_regional_prompting: true, supports_negative_prompt: false };
 const sd15 = { model_id: 'sonicDiffusionV4', display_name: 'SonicDiffusionV4', base_model: 'SD 1.5', supports_regional_prompting: false };
+const h3 = {
+  model_id: 'MiniMax-H3-Image-T2I', display_name: 'MiniMax H3 Image', base_model: 'MiniMax H3 Image', supports_regional_prompting: true,
+  supports_negative_prompt: false,
+};
 
 const v1Region = (extra: any = {}) => ({
   id: 'a', prompt: 'sonic', negative_prompt: 'shadow', x: 0, y: 0, width: 0.5, height: 1,
@@ -81,6 +86,23 @@ describe('regional-state: model capability', () => {
     expect(resolveRegionalCapability(krea)).toEqual(jasmine.objectContaining({ supported: true, negative_prompts: false, layout_hints: true }));
     expect(resolveRegionalCapability(sd15).supported).toBeFalse();
     expect(resolveRegionalCapability(undefined).supported).toBeFalse();
+  });
+
+  it('treats MiniMax H3 Image like Krea 2: one pass, no region negatives, position hints', () => {
+    expect(regionalFamily(h3)).toBe('h3');
+    expect(regionalFamily({ ...h3, base_model: 'MiniMax H3' })).toBe('h3');     // the row before its base model was renamed
+    expect(regionalFamily(krea)).toBe('krea');
+    expect([isOnePassFamily('h3'), isOnePassFamily('krea'), isOnePassFamily('sdxl'), isOnePassFamily('anima')]).toEqual([true, true, false, false]);
+    expect(resolveRegionalCapability(h3)).toEqual(jasmine.objectContaining({ supported: true, negative_prompts: false, layout_hints: true }));
+    // what the backend reports for it: regions for pictures from a prompt only, no LoRAs per region
+    const reported = resolveRegionalCapability({ ...h3, max_loras: 3, regional: {
+      supported: true, max_regions: 8, negative_prompts: false, layout_hints: true, job_types: ['txt2img'], region_loras: false,
+      max_region_loras: 0, max_total_loras: 3,
+    } });
+    expect(reported).toEqual({
+      supported: true, max_regions: 8, negative_prompts: false, layout_hints: true, job_types: ['txt2img'],
+      region_loras: false, max_region_loras: 0, max_total_loras: 3,
+    });
   });
 
   it('uses the regional capability object when present', () => {

@@ -47,7 +47,7 @@ export interface RegionalModelInfo {
   regional?: Partial<RegionalModelCapability> | null;
 }
 
-export type RegionalFamily = 'krea' | 'sdxl' | 'anima' | 'other';
+export type RegionalFamily = 'krea' | 'h3' | 'sdxl' | 'anima' | 'other';
 
 const finite = (value: unknown, fallback: number): number => {
   if (value === null || value === undefined || value === '') return fallback;
@@ -195,9 +195,19 @@ export function regionalFamily(model?: RegionalModelInfo | null): RegionalFamily
   const base = String(model?.base_model ?? '').toLowerCase();
   const id = String(model?.model_id ?? '').toLowerCase();
   if (base.includes('krea') || id.includes('krea')) return 'krea';
+  if (base.includes('minimax h3') || id.includes('minimax-h3')) return 'h3';
   if (base.includes('anima') || id.includes('anima')) return 'anima';
   if (base.includes('illustrious') || base.includes('sdxl') || base.includes('pony') || base.includes('noob')) return 'sdxl';
   return 'other';
+}
+
+/**
+ * Krea 2 and MiniMax H3 Image read every prompt in one pass and have no negative pass: a region's prompt stands on
+ * its own there (the main prompt is not added to it), a region negative would do nothing, and their text encoders
+ * read plain-language position hints.
+ */
+export function isOnePassFamily(family: RegionalFamily): boolean {
+  return family === 'krea' || family === 'h3';
 }
 
 /**
@@ -217,8 +227,8 @@ export function resolveRegionalCapability(model?: RegionalModelInfo | null): Reg
   const fallback: RegionalModelCapability = {
     supported: model.supports_regional_prompting === true,
     max_regions: REGIONAL_LIMITS.maxRegions,
-    negative_prompts: family !== 'krea' && model.supports_negative_prompt !== false,
-    layout_hints: family === 'krea',
+    negative_prompts: !isOnePassFamily(family) && model.supports_negative_prompt !== false,
+    layout_hints: isOnePassFamily(family),
     job_types: [...REGIONAL_JOB_TYPES],
     // LoRAs per region only when the backend says so (an older backend would drop them silently).
     region_loras: false,

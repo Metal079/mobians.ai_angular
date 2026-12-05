@@ -13,7 +13,7 @@ import { DescribedModel, describeModel } from './model-descriptions';
 import { AprilFoolsService } from 'src/app/april-fools.service';
 import { RegionalEditorComponent } from '../regional-editor/regional-editor.component';
 import { RegionalEditorService } from '../regional-editor/regional-editor.service';
-import { normaliseRegionalConfig } from '../regional-editor/regional-state';
+import { normaliseRegionalConfig, resolveRegionalCapability } from '../regional-editor/regional-state';
 import { RESULT_IMAGE_ACTIONS, ResultImageActionsService } from '../../image-grid/result-image-actions.service';
 
 type PanelTheme = 'sonic' | 'navy' | '606' | 'eggman';
@@ -47,6 +47,16 @@ export class GenerationOptionsPanelComponent {
   get textOnlyModel(): boolean {
     const operations = this.selectedModel?.supported_operations;
     return operations?.length === 1 && operations[0] === 'txt2img';
+  }
+
+  /** Whether the chosen model takes regional prompts; a text-only model that does keeps the region editor. */
+  get regionalSupported(): boolean {
+    return resolveRegionalCapability(this.selectedModel).supported;
+  }
+
+  /** The base-model tag beside a model's name, left out where it would only repeat the name. */
+  showsBaseModel(model: GenerationModelSettings): boolean {
+    return !!model.base_model && model.base_model !== (model.display_name || model.model_id);
   }
 
   @Input() panelTheme: PanelTheme = 'sonic';

@@ -255,6 +255,28 @@ describe('OptionsComponent', () => {
     default_steps: 8, max_loras: 3,
   };
 
+  // MiniMax H3 Image: pictures from a prompt only, and it takes regional prompts.
+  const h3ModelSettings = {
+    ...kromaModelSettings, model_id: 'MiniMax-H3-Image-T2I', display_name: 'MiniMax H3 Image', base_model: 'MiniMax H3 Image',
+    supported_operations: ['txt2img'], default_steps: 6, supports_upscale: false,
+    regional: { supported: true, max_regions: 8, negative_prompts: false, layout_hints: true, job_types: ['txt2img'], region_loras: false },
+  };
+
+  it('keeps the region editor for a text-only model that takes regions, and hides it for one that does not', () => {
+    (component as any).setModelSettings([...testModelSettings, h3ModelSettings,
+      { ...h3ModelSettings, model_id: 'text-only-plain', supports_regional_prompting: false, regional: { supported: false } }]);
+    component.changeModel('MiniMax-H3-Image-T2I');
+    expect(component.isTextOnlyModel).toBeTrue();
+    expect(component.regionsUnavailable).toBeFalse();
+    expect(component.regionalChipStatus.kind).not.toBe('hidden');
+    component.changeModel('text-only-plain');
+    expect(component.isTextOnlyModel).toBeTrue();
+    expect(component.regionsUnavailable).toBeTrue();
+    expect(component.regionalChipStatus.kind).toBe('hidden');
+    component.changeModel('novaMobianXL_v20');
+    expect(component.regionsUnavailable).toBeFalse();
+  });
+
   function selectKroma() {
     (component as any).setModelSettings([...testModelSettings, kromaModelSettings]);
     component.changeModel('Kroma-Krea2');

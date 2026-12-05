@@ -60,7 +60,7 @@ export const MODEL_DESCRIPTIONS: Record<string, ModelDescription> = {
   },
   'MiniMax-H3-Image-T2I': {
     summary: 'Any subject, just describe it',
-    details: 'A general model from a different family than Kroma. It already recognizes many well-known characters by name and follows plain-English descriptions closely, so you can simply describe what you want. It takes no LoRAs: pick Kroma when you need one.',
+    details: 'A general model from a different family than Kroma. It already recognizes many well-known characters by name and follows plain-English descriptions closely, so you can simply describe what you want. It has its own LoRAs, separate from Kroma\'s and still few: request more from the LoRA panel.',
     promptStyle: 'sentences',
   },
 };

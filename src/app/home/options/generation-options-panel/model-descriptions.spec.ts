@@ -30,6 +30,15 @@ describe('describeModel', () => {
     expect(described.chips).toEqual(['Sentence prompts', '4 pictures', 'No LoRAs']);
   });
 
+  it('shows LoRAs and regional prompts for MiniMax H3 Image once the catalog offers them', () => {
+    const described = describeModel(model({
+      model_id: 'MiniMax-H3-Image-T2I', base_model: 'MiniMax H3 Image', output_count: 4,
+      supports_loras: true, supports_regional_prompting: true, regional: { supported: true } as any,
+    }))!;
+    expect(described.chips).toEqual(['Sentence prompts', '4 pictures', 'LoRAs', 'Regional prompts']);
+    expect(described.details).not.toContain('takes no LoRAs');
+  });
+
   it("prefers the catalog's model_help for the summary", () => {
     const described = describeModel(model({ model_help: '  From the backend  ' }))!;
     expect(described.summary).toBe('From the backend');
