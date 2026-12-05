@@ -7,8 +7,7 @@
       inputId="modelSelect"
       styleClass="model-select"
       panelStyleClass="model-select-panel"
-      ariaLabel="Model Select"
-      [options]="modelSettings"
+      ariaLabel="Model Select"      [options]="modelSettings"
       [loading]="modelsLoading"
       [disabled]="modelsLoading || modelsLoadError || !modelSettings.length"
       [placeholder]="modelsLoading ? 'Loading models…' : (modelsLoadError ? 'Models unavailable' : 'Select a model')"
@@ -23,15 +22,31 @@
         </div>
       </ng-template>
       <ng-template #item let-model>
-        <div class="model-select-option">
-          <span class="model-select-name">{{ model.display_name || model.model_id }}</span>
-          @if (model.regional?.supported ?? model.supports_regional_prompting) {
-            <i class="bi bi-bounding-box model-regional-icon" title="Supports regional prompting" aria-label="Supports regional prompting"></i>
+        <div class="model-select-item">
+          <div class="model-select-option">
+            <span class="model-select-name">{{ model.display_name || model.model_id }}</span>
+            @if (model.regional?.supported ?? model.supports_regional_prompting) {
+              <i class="bi bi-bounding-box model-regional-icon" title="Supports regional prompting" aria-label="Supports regional prompting"></i>
+            }
+            <span class="model-type-tag">{{ model.base_model }}</span>
+          </div>
+          @if (describeModel(model); as description) {
+            <span class="model-select-summary">{{ description.summary }}</span>
           }
-          <span class="model-type-tag">{{ model.base_model }}</span>
         </div>
       </ng-template>
     </p-select>
+    <!-- What the chosen model is good at; text in model-descriptions.ts. -->
+    @if (selectedDescription; as description) {
+      <div class="model-description-card" id="modelDescription" aria-live="polite">
+        <p class="model-description-text">{{ description.details }}</p>
+        <div class="model-description-chips">
+          @for (chip of description.chips; track chip) {
+            <span class="model-description-chip">{{ chip }}</span>
+          }
+        </div>
+      </div>
+    }
     @if (modelsLoading) {
       <div class="model-load-status" role="status">Loading available models…</div>
     } @else if (modelsLoadError) {

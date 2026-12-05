@@ -9,6 +9,7 @@ import { TooltipModule } from 'primeng/tooltip';
 import { HintComponent } from 'src/app/hint/hint.component';
 import { DialogModule } from 'primeng/dialog';
 import { GenerationModelSettings } from 'src/app/stable-diffusion.service';
+import { DescribedModel, describeModel } from './model-descriptions';
 import { AprilFoolsService } from 'src/app/april-fools.service';
 import { RegionalEditorComponent } from '../regional-editor/regional-editor.component';
 import { RegionalEditorService } from '../regional-editor/regional-editor.service';
@@ -35,6 +36,13 @@ export class GenerationOptionsPanelComponent {
   get selectedModel(): GenerationModelSettings | undefined {
     return this.modelSettings.find(model => model.model_id === this.generationRequest?.model);
   }
+
+  /** What the chosen model is good at, for the card under the select (see model-descriptions.ts). */
+  get selectedDescription(): DescribedModel | null {
+    return describeModel(this.selectedModel);
+  }
+
+  readonly describeModel = describeModel;
 
   get textOnlyModel(): boolean {
     const operations = this.selectedModel?.supported_operations;
