@@ -15,7 +15,7 @@ describe('Image editing tutorial pages', () => {
   };
 
   beforeEach(async () => {
-    editor = { tutorialVisible:signal(false), context:signal(draft), pending:signal(false),
+    editor = { tutorialVisible:signal(false), context:signal(draft), pending:signal(false), numbered:signal(false),
       dismissTutorial:jasmine.createSpy().and.callFake(() => editor.tutorialVisible.set(false)) };
     await TestBed.configureTestingModule({ imports:[ImageEditTutorialComponent], providers:[
       provideNoopAnimations(), { provide:ImageEditorService, useValue:editor },

@@ -41,12 +41,17 @@ button:focus-visible,textarea:focus-visible,input:focus-visible,select:focus-vis
 .mask-tools { margin-top:.7rem; font-size:.87rem; }
 .brush { display:flex; align-items:center; gap:.5rem; }
 .brush input { width:100px; }
-.reference-list { display:flex; gap:.7rem; }
+.reference-list { display:flex; flex-wrap:wrap; gap:.7rem; }
 .reference { position:relative; border:1px solid var(--theme-border-strong, #6888aa); border-radius:9px; overflow:hidden; width:105px; }
+/* Numbered pictures (up to three beside image 1): all of them in one row on a phone too. */
+.reference-list.numbered .reference { width:min(105px, calc((100% - 1.4rem - 1px) / 3)); }
 .reference img { width:100%; height:76px; object-fit:contain; }
 .reference span { display:block; text-align:center; font-size:.8rem; padding:.2rem; }
 .reference button { position:absolute; right:2px; top:2px; padding:0 .4rem; line-height:1.4; }
 textarea { width:100%; resize:vertical; line-height:1.5; }
+/* The result shape, for a model that offers a choice. */
+.editor-controls select { width:100%; }
+.shape-hint { margin:0; }
 .empty-preview { min-height:290px; height:100%; display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center; padding:1.5rem; border:1px dashed var(--theme-border-strong, #6888aa); border-radius:12px; }
 .empty-preview i { font-size:2.5rem; margin-bottom:1rem; color:#70c7ff; }
 .empty-preview h3 { font-size:1.15rem; }
@@ -58,6 +63,16 @@ textarea { width:100%; resize:vertical; line-height:1.5; }
 .queue-options label { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem; border:1px solid var(--theme-border-strong); border-radius:8px; padding:.65rem; cursor:pointer; }
 .queue-options label span { width:100%; padding-left:1.25rem; font-size:.8rem; }
 .queue-options:disabled { opacity:.6; }
+.model-options { margin-bottom:.2rem; }
+.model-options label { align-content:flex-start; }
+@media(max-width:700px) { .model-options { grid-template-columns:minmax(0,1fr); } }
+/* An odd number of models (Klein and two test editors): Klein takes the first row, the test editors share the next. */
+@media(min-width:701px) { .model-options label:first-of-type:nth-last-of-type(odd) { grid-column:1 / -1; } }
+/* Test editors: have the instruction rewritten before the edit. Laid out like one of the options above. */
+.rewrite-option { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem; border:1px solid var(--theme-border-strong); border-radius:8px; padding:.65rem; cursor:pointer; }
+.rewrite-option span { width:100%; padding-left:1.25rem; font-size:.8rem; font-weight:400; line-height:1.45; }
+.rewrite-option:has(input:disabled) { opacity:.6; cursor:not-allowed; }
+.model-options em { font-style:normal; font-size:.68rem; font-weight:650; letter-spacing:.04em; text-transform:uppercase; border:1px solid currentColor; border-radius:999px; padding:0 .4rem; opacity:.9; }
 .editor-error { background:rgba(210,65,65,.15); border:1px solid #cb6060; border-radius:8px; padding:.7rem; }
 .picker-panel { margin-top:1rem; border-top:1px solid var(--theme-border-strong, #6888aa); padding-top:1rem; }
 .picker-heading { display:flex; justify-content:space-between; align-items:center; margin-bottom:.8rem; }

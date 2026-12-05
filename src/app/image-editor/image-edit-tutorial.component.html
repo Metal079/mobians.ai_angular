@@ -27,7 +27,7 @@
       </section>
       <p class="extra-tip"><i class="bi bi-lightbulb" aria-hidden="true"></i><span>Paint an area when you only want to change that part. Next, see how a reference image can guide a character replacement.</span></p>
     } @else {
-      <p class="intro">Choose the picture to change as <strong>Image 1</strong>. Under <strong>References</strong>, use <strong>Add reference</strong> to upload the new character as <strong>Image 2</strong>. You can also choose from history or saved character looks.</p>
+      <p class="intro">Choose the picture to change as <strong>Image 1</strong>. Under <strong>{{ editor.numbered() ? 'More pictures' : 'References' }}</strong>, use <strong>{{ editor.numbered() ? 'Add picture' : 'Add reference' }}</strong> to upload the new character as <strong>Image 2</strong>. You can also choose from history or saved character looks.</p>
       <section aria-labelledby="tutorial-reference-title">
         <h3 id="tutorial-reference-title" class="visually-hidden">Character replacement example</h3>
         <div class="reference-guide">

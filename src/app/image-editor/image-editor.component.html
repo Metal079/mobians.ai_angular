@@ -24,19 +24,21 @@
               <button type="button" [class.selected]="comparison === 'after'" (click)="comparison = 'after'">After</button>
             </div>
           }
-          <div class="preview-frame" [class.painting]="painting" [style.--preview-aspect]="(base()?.image?.width || result()?.width || 1) / (base()?.image?.height || result()?.height || 1)" [style.aspect-ratio]="(base()?.image?.width || result()?.width || 1) + '/' + (base()?.image?.height || result()?.height || 1)">
+          <div class="preview-frame" [class.painting]="painting" [style.--preview-aspect]="previewSize.width / previewSize.height" [style.aspect-ratio]="previewSize.width + '/' + previewSize.height">
             <img [src]="visibleUrl || result()?.url" alt="Image being edited" draggable="false">
             @if (base()) {
               <canvas #mask [width]="base()!.image.width" [height]="base()!.image.height"
-                [class.mask-hidden]="!!result() && comparison === 'after'" [class.can-paint]="painting && !busy"
+                [class.mask-hidden]="(!!result() && comparison === 'after') || shaped" [class.can-paint]="painting && !busy && !shaped"
                 (pointerdown)="paint($event)" (pointermove)="paint($event)" (pointerup)="endPaint()" (pointercancel)="endPaint()"
                 aria-label="Paint the area to edit"></canvas>
             }
           </div>
         } @else {
-          <div class="empty-preview"><i class="bi bi-stars" aria-hidden="true"></i><h3>Choose an image to edit</h3><p>Upload a picture, choose from history, or use a saved character look. Then describe what you want to change.</p></div>
+          <div class="empty-preview"><i class="bi bi-stars" aria-hidden="true"></i><h3>{{ editor.numbered() ? 'Choose your first picture' : 'Choose an image to edit' }}</h3><p>{{ editor.numbered() ? 'Upload a picture, choose from history, or use a saved character look. Then say what to change, or add more pictures and describe a new picture made from them.' : 'Upload a picture, choose from history, or use a saved character look. Then describe what you want to change.' }}</p></div>
         }
-        @if (base()) {
+        @if (base() && shaped) {
+          <p class="hint">Painting an area is available while the result keeps the shape of image 1.</p>
+        } @else if (base()) {
           <div class="mask-tools">
             <label><input type="checkbox" [(ngModel)]="painting" [disabled]="busy" (change)="comparison = 'before'"> Paint an area to edit</label>
             @if (painting) { <label class="brush">Brush <input type="range" min="8" max="100" [(ngModel)]="brush" aria-label="Brush size"></label> }
@@ -46,34 +48,60 @@
         }
       </section>
       <section class="editor-controls" aria-label="Editing controls">
-        <div class="source-heading"><h3>{{ base() ? 'Image 1 · Image to edit' : 'Image to edit' }}</h3></div>
+        <div class="source-heading"><h3>{{ editor.numbered() ? 'Image 1' : base() ? 'Image 1 · Image to edit' : 'Image to edit' }}</h3></div>
         <div class="source-actions">
           <label class="file-button">{{ base() ? 'Replace image' : 'Upload image' }}<input type="file" accept="image/png,image/jpeg,image/webp" (change)="upload($event, 'base')" [disabled]="busy"></label>
           <button type="button" (click)="picker('history', 'base')" [disabled]="busy">History</button>
           <button type="button" (click)="picker('characters', 'base')" [disabled]="busy">Characters</button>
         </div>
         @if (base()) {
-          <div class="source-heading"><h3>References <span>{{ refs().length }}/2</span></h3></div>
-          <div class="reference-list">
+          <div class="source-heading"><h3>{{ editor.numbered() ? 'More pictures' : 'References' }} <span>{{ refs().length }}/{{ editor.maxReferences() }}</span></h3></div>
+          <div class="reference-list" [class.numbered]="editor.numbered()">
             @for (reference of refs(); track reference.url; let i = $index) {
-              <div class="reference"><img [src]="reference.url" [alt]="'Reference image ' + (i + 2)"><span>Image {{ i + 2 }}</span><button type="button" [disabled]="busy" (click)="removeReference(reference)" [attr.aria-label]="'Remove image ' + (i + 2)">×</button></div>
+              <div class="reference"><img [src]="reference.url" [alt]="(editor.numbered() ? 'Image ' : 'Reference image ') + (i + 2)"><span>Image {{ i + 2 }}</span><button type="button" [disabled]="busy" (click)="removeReference(reference)" [attr.aria-label]="'Remove image ' + (i + 2)">×</button></div>
             }
           </div>
-          @if (refs().length < 2) {
-            <div class="source-actions"><label class="file-button">Add reference<input type="file" accept="image/png,image/jpeg,image/webp" (change)="upload($event, 'reference')" [disabled]="busy"></label><button type="button" (click)="picker('history', 'reference')" [disabled]="busy">History</button><button type="button" (click)="picker('characters', 'reference')" [disabled]="busy">Characters</button></div>
+          @if (refs().length < editor.maxReferences()) {
+            <div class="source-actions"><label class="file-button">{{ editor.numbered() ? 'Add picture' : 'Add reference' }}<input type="file" accept="image/png,image/jpeg,image/webp" (change)="upload($event, 'reference')" [disabled]="busy"></label><button type="button" (click)="picker('history', 'reference')" [disabled]="busy">History</button><button type="button" (click)="picker('characters', 'reference')" [disabled]="busy">Characters</button></div>
           }
-          <p class="hint">Refer to each image by number: “Use the outfit from image 2.”</p>
+          <p class="hint">{{ editor.numbered() ? 'Refer to each picture by number: “Put the character from image 1 next to the one from image 2.”' : 'Refer to each image by number: “Use the outfit from image 2.”' }}</p>
         }
-        <label for="image-edit-instruction">What would you like to change?</label>
-        <textarea id="image-edit-instruction" [(ngModel)]="prompt" rows="5" maxlength="8000" [disabled]="busy" aria-describedby="image-edit-nsfw-note" placeholder="Change the jacket to red. Keep the character, pose, and art style."></textarea>
-        <p id="image-edit-nsfw-note" class="hint model-limitation"><i class="bi bi-info-circle" aria-hidden="true"></i><span>NSFW edits do not work well with this model.</span></p>
+        @if (editor.models().length > 1) {
+          <fieldset class="queue-options model-options" [disabled]="busy">
+            <legend>Editing model</legend>
+            @for (model of editor.models(); track model.id) {
+              <label [class.selected]="editor.activeModel() === model.id"><input type="radio" name="image-edit-model" [value]="model.id" [checked]="editor.activeModel() === model.id" (change)="chooseModel(model.id)"> {{ model.name }} @if (model.evaluation) { <em>Test</em> } <span>{{ model.evaluation ? 'Free · larger result · development only' : 'The site’s editor' }}</span></label>
+            }
+          </fieldset>
+        }
+        @if (editor.shapes().length) {
+          <label for="image-edit-shape">Result shape</label>
+          <select id="image-edit-shape" [(ngModel)]="shape" (ngModelChange)="shapeChanged()" [disabled]="busy">
+            <option value="">Same as image 1</option>
+            @for (item of editor.shapes(); track item) { <option [value]="item">{{ shapeName(item) }}</option> }
+          </select>
+          @if (shaped && !extending) { <p class="hint shape-hint">The picture is extended or reframed to fill this shape.</p> }
+          @if (shaped && editor.canExtend()) {
+            <label class="rewrite-option extend-option" [class.selected]="extending"><input type="checkbox" [checked]="extending" (change)="extend = $any($event.target).checked" [disabled]="busy || !!extendBlocked"> Extend image 1 <span>{{ extendBlocked || 'Keeps your picture exactly as it is and adds new space on both sides. No instruction needed.' }}</span></label>
+          }
+        }
+        @if (!extending) {
+          <label for="image-edit-instruction">What would you like to change?</label>
+          <textarea id="image-edit-instruction" [(ngModel)]="prompt" rows="5" maxlength="8000" [disabled]="busy" [attr.aria-describedby]="modelNote ? 'image-edit-nsfw-note' : null" [placeholder]="editor.numbered() ? 'Change the jacket to red. Or: put the character from image 1 next to the one from image 2 in a park.' : 'Change the jacket to red. Keep the character, pose, and art style.'"></textarea>
+        }
+        @if (editor.enhancer()) {
+          <label class="rewrite-option" [class.selected]="editor.enhance()"><input type="checkbox" [checked]="editor.enhance()" (change)="editor.enhance.set($any($event.target).checked)" [disabled]="busy"> Prompt Enhancement <span>A language model looks at your pictures and expands the instruction before the edit to improve prompt comprehension.</span></label>
+        }
+        @if (modelNote) {
+          <p id="image-edit-nsfw-note" class="hint model-limitation"><i class="bi bi-info-circle" aria-hidden="true"></i><span>{{ modelNote }}</span></p>
+        }
         <details class="seed-options"><summary>Seed</summary><input type="number" [(ngModel)]="seed" [disabled]="busy" min="0" max="2147483647" placeholder="Random" aria-label="Generation seed"></details>
         <fieldset class="queue-options" [disabled]="busy">
           <legend>Queue</legend>
           <label [class.selected]="queueType === 'free'"><input type="radio" name="image-edit-queue" value="free" [(ngModel)]="queueType"> Free <span>0 credits</span></label>
-          <label [class.selected]="queueType === 'priority'"><input type="radio" name="image-edit-queue" value="priority" [(ngModel)]="queueType" [disabled]="editor.priorityCreditCost() === null"> Priority <span>{{ editor.priorityCreditCost() === null ? 'Loading price…' : editor.priorityCreditCost() + ' credits' }}</span></label>
+          <label [class.selected]="queueType === 'priority'"><input type="radio" name="image-edit-queue" value="priority" [(ngModel)]="queueType" [disabled]="editor.priorityCreditCost() === null"> Priority <span>{{ editor.evaluation() ? 'Not offered for test models' : editor.priorityCreditCost() === null ? 'Loading price…' : editor.priorityCreditCost() + ' credits' }}</span></label>
         </fieldset>
-        <p class="hint">{{ credits() }} credits available. Priority pricing is per image, including references and painted selections.</p>
+        <p class="hint">{{ credits() }} credits available. {{ editor.numbered() ? 'Priority pricing is per result, however many pictures you add.' : 'Priority pricing is per image, including references and painted selections.' }}</p>
         @if (insufficientCredits && editor.priorityCreditCost() !== null) { <p class="editor-error" role="alert">Not enough credits for priority. Choose Free or add credits to your account.</p> }
         @if (busy) { <div class="job-status" role="status"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span> {{ status() || 'Preparing your edit…' }}</div><button type="button" (click)="cancel()">Cancel</button> }
         @else { <button class="primary-action" type="button" (click)="generate()" [disabled]="!canGenerate">{{ actionLabel }}{{ queueType === 'priority' && editor.priorityCreditCost() !== null ? ' · ' + editor.priorityCreditCost() + ' credits' : '' }}</button> }

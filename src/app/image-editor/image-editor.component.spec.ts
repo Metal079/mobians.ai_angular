@@ -25,7 +25,7 @@ describe('Image editing workflows', () => {
 
   beforeEach(async () => {
     user = new BehaviorSubject(null);
-    editor = { owner: '', available: signal(true), context: signal(null), pending: signal(false), presentation: signal('dialog'), priorityCreditCost: signal(20), activeModel: signal(IMAGE_EDIT_MODEL), defaultSteps: signal(4), refresh: jasmine.createSpy().and.resolveTo() };
+    editor = { owner: '', available: signal(true), context: signal(null), pending: signal(false), presentation: signal('dialog'), priorityCreditCost: signal(20), activeModel: signal(IMAGE_EDIT_MODEL), defaultSteps: signal(4), enhancer: signal(false), enhance: signal(false), maxReferences: signal(2), shapes: signal<string[]>([]), numbered: signal(false), referenceShortEdge: signal(0), canExtend: signal(false), refresh: jasmine.createSpy().and.resolveTo() };
     credits = new BehaviorSubject({ credits: 100 });
     auth = { credits$: credits, getCredits: () => credits.value.credits,
       updateCredits: jasmine.createSpy().and.callFake((value: number) => credits.next({ credits: value })),
@@ -92,6 +92,90 @@ describe('Image editing workflows', () => {
     expect(component.base()?.image.UUID).toBe('source'); expect(lock.release).toHaveBeenCalled();
   });
 
+  it('takes as many more pictures as the model allows and sends a chosen shape without a selection', async () => {
+    editor.maxReferences.set(3); editor.shapes.set(['1:1', '16:9']);
+    await component.open({ image: source });
+    for (const id of ['b', 'c', 'd', 'excess']) await component.choose({ ...source, UUID: id }, 'reference');
+    expect(component.refs().map(ref => ref.image.UUID)).toEqual(['b', 'c', 'd']);
+    component.prompt = 'Put them side by side.'; component.hasMask = true; component.painting = true;
+    spyOn<any>(component, 'exportedMask').and.returnValue('data:image/png;base64,mask');
+    const sent = async () => { api.submitJob.calls.reset(); await component.generate(); await component.cancel(); return api.submitJob.calls.mostRecent().args[0]; };
+    let request = await sent();                              // no shape chosen: image 1's, and the selection goes along
+    expect('output_shape' in request).toBeFalse(); expect(request.mask_image).toBe('data:image/png;base64,mask');
+    expect(request.reference_images.length).toBe(3); expect(request.reference_image_uuids).toEqual(['b', 'c', 'd']);
+    component.shape = '16:9'; component.shapeChanged();
+    expect(component.shaped).toBeTrue(); expect(component.painting).toBeFalse();
+    request = await sent();
+    expect(request.output_shape).toBe('16:9'); expect(request.mask_image).toBeUndefined();
+    component.shape = '5:4';                                 // not one the model offers
+    expect(component.shaped).toBeFalse(); expect('output_shape' in await sent()).toBeFalse();
+    // Another model with Klein's limits: what it does not take is dropped.
+    component.shape = '16:9'; editor.choose = jasmine.createSpy(); editor.evaluation = signal(false);
+    editor.maxReferences.set(2); editor.shapes.set([]);
+    component.chooseModel('FLUX.2-klein-4B');
+    expect(component.refs().length).toBe(2); expect(component.shape).toBe('');
+    expect(component.shapeName('16:9')).toBe('Wide (16:9)'); expect(component.shapeName('1:1')).toBe('Square (1:1)');
+    expect(component.shapeName('3:4')).toBe('Portrait (3:4)'); expect(component.shapeName('4:3')).toBe('Landscape (4:3)');
+  });
+
+  it('extends image 1 to a wider shape without an instruction, and only when it can', async () => {
+    editor.maxReferences.set(3); editor.shapes.set(['2:3', '9:16', '16:9']); editor.canExtend.set(true);
+    await component.open({ image: source });                 // 64x96
+    component.extend = true;
+    expect(component.extending).toBeFalse(); expect(component.extendBlocked).toBe('');     // no shape chosen yet
+    expect(component.canGenerate).toBeFalse();
+    for (const shape of ['2:3', '9:16']) {                   // its own shape, and a taller one
+      component.shape = shape;
+      expect(component.extendBlocked).toContain('wider than image 1'); expect(component.extending).toBeFalse();
+    }
+    component.shape = '16:9';
+    expect(component.extendBlocked).toBe(''); expect(component.extending).toBeTrue(); expect(component.canGenerate).toBeTrue();
+    component.prompt = 'ignored words';
+    await component.generate();
+    let request = api.submitJob.calls.mostRecent().args[0];
+    expect([request.extend_image, request.output_shape, request.prompt, request.mask_image]).toEqual([true, '16:9', '', undefined]);
+    expect(request.reference_images).toEqual([]);
+    await component.cancel();
+    // Another picture is in the way; so is a model that cannot extend. Either way the edit is an ordinary one again.
+    await component.choose({ ...source, UUID: 'second' }, 'reference');
+    expect(component.extendBlocked).toContain('image 1 only'); expect(component.extending).toBeFalse();
+    await component.generate();
+    request = api.submitJob.calls.mostRecent().args[0];
+    expect('extend_image' in request).toBeFalse(); expect(request.prompt).toBe('ignored words');
+    await component.cancel();
+    component.removeReference(component.refs()[0]); editor.canExtend.set(false);
+    expect(component.extending).toBeFalse();
+    editor.choose = jasmine.createSpy(); editor.evaluation = signal(false);
+    component.chooseModel('another'); expect(component.extend).toBeFalse();
+  });
+
+  it('shrinks the pictures after the first for a model that asks for it', async () => {
+    editor.referenceShortEdge.set(32);
+    await component.open({ image: source });
+    await component.choose({ ...source, UUID: 'large' }, 'reference');
+    const [reference] = component.refs();
+    expect([reference.image.width, reference.image.height]).toEqual([32, 48]);     // 64x96 with its short edge at 32
+    const bitmap = await createImageBitmap(reference.image.blob!);
+    expect([bitmap.width, bitmap.height]).toEqual([32, 48]); bitmap.close();
+    expect(reference.data.startsWith('data:image/png')).toBeTrue();
+    expect([component.base()!.image.width, component.base()!.image.height]).toEqual([64, 96]);    // image 1 is sent as it is
+    editor.referenceShortEdge.set(0);
+    await component.choose({ ...source, UUID: 'as-is' }, 'reference');
+    expect(component.refs()[1].image.width).toBe(64);
+  });
+
+  it('frames the preview by image 1, or by a result in another shape while that is shown', async () => {
+    await component.open({ image: source });
+    expect(component.previewSize).toEqual({ width: 64, height: 96 });
+    component.result.set({ ...source, UUID: 'result', width: 160, height: 90 });
+    component.comparison = 'after';
+    expect(component.previewSize).toEqual({ width: 64, height: 96 });              // a result in image 1's shape: as before
+    (component as any).shapedResult = true;
+    expect(component.previewSize).toEqual({ width: 160, height: 90 });
+    component.comparison = 'before';
+    expect(component.previewSize).toEqual({ width: 64, height: 96 });
+  });
+
   it('uses the previous result as the parent for Edit again', async () => {
     await component.open({ image: source });
     component.result.set({ ...source, UUID: 'edited', editProvenance: { instruction: 'Red shirt', root_image_uuid: 'root' } });
@@ -99,6 +183,17 @@ describe('Image editing workflows', () => {
     const request = api.submitJob.calls.mostRecent().args[0];
     expect(request.parent_image_uuid).toBe('edited'); expect(request.root_image_uuid).toBe('root');
     expect(component.result()).toBeNull();
+  });
+
+  it('shows a note about the model only for Klein and for a test model', () => {
+    editor.evaluation = signal(false); editor.replacement = signal(false);
+    expect(component.modelNote).toBe('NSFW edits do not work well with this model.');     // Klein, the site's editor
+    editor.activeModel.set('MiniMax-H3-Image');
+    expect(component.modelNote).toBe('');                                                  // another site editor
+    editor.evaluation.set(true);
+    expect(component.modelNote).toContain('Test model');                                   // a model under evaluation
+    editor.evaluation.set(false); editor.replacement.set(true);
+    expect(component.modelNote).toBe('');                                                  // one shown in the site editor's place
   });
 
   it('uses Klein 4B at the same priority price without changing the source', async () => {
@@ -110,6 +205,32 @@ describe('Image editing workflows', () => {
     expect(request.expected_credit_cost).toBe(20);
     expect(request.steps).toBe(4); expect(request.batch_size).toBe(1);
     expect(component.base()?.image.UUID).toBe('source');
+  });
+
+  it('submits a chosen evaluation editor with its own steps on the free queue', async () => {
+    editor.evaluation = signal(false);
+    editor.choose = jasmine.createSpy().and.callFake((id: string) => {
+      editor.activeModel.set(id); editor.defaultSteps.set(6); editor.priorityCreditCost.set(null); editor.evaluation.set(true);
+    });
+    await component.open({ image: source }); component.prompt = 'Make the jacket blue'; component.queueType = 'priority';
+    component.chooseModel('MiniMax-H3-Image');
+    expect(component.queueType).toBe('free');
+    await component.generate();
+    const request = api.submitJob.calls.mostRecent().args[0];
+    expect([request.model, request.steps, request.queue_type, request.expected_credit_cost, request.batch_size])
+      .toEqual(['MiniMax-H3-Image', 6, 'free', undefined, 1]);
+    expect('enhance_prompt' in request).toBeFalse();
+  });
+
+  it('asks for a rewritten instruction only when the chosen editor offers one and the visitor ticked it', async () => {
+    await component.open({ image: source }); component.prompt = 'Make the jacket blue';
+    const sent = async () => { await component.generate(); component['finish'](); return api.submitJob.calls.mostRecent().args[0]; };
+    editor.enhance.set(true);                               // a stale choice on a model without an enhancer (Klein)
+    expect('enhance_prompt' in await sent()).toBeFalse();
+    editor.activeModel.set('P-H3-Image'); editor.defaultSteps.set(8); editor.enhancer.set(true);
+    expect((await sent()).enhance_prompt).toBeTrue();
+    editor.enhance.set(false);
+    expect('enhance_prompt' in await sent()).toBeFalse();
   });
 
   it('clears images and pending state when the account changes', async () => {

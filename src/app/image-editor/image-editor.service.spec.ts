@@ -30,10 +30,139 @@ describe('Production image editor availability', () => {
     expect(service.defaultSteps()).toBe(4); expect(service.priorityCreditCost()).toBe(20);
   }));
 
+  it('offers an editor under evaluation beside Klein only where the backend lists one', fakeAsync(() => {
+    const h3 = { model_id: 'MiniMax-H3-Image', display_name: 'MiniMax H3 Image', is_active: true, credit_cost: 0,
+      default_steps: 6, supported_operations: ['instruction_edit'], editor_only: true, evaluation_only: true };
+    user.next({ user_id: 'developer' });
+    http.expectOne(`${environment.apiBaseUrl}/models`).flush({ models: [h3, { ...klein, model_id: 'Qwen-Image-2.1' }, klein] });
+    tick();
+    expect(service.models().map(model => [model.id, model.evaluation])).toEqual([[IMAGE_EDIT_MODEL, false], ['MiniMax-H3-Image', true]]);
+    expect(service.activeModel()).toBe(IMAGE_EDIT_MODEL); expect(service.evaluation()).toBeFalse();
+    service.choose('MiniMax-H3-Image');
+    expect(service.activeModel()).toBe('MiniMax-H3-Image'); expect(service.defaultSteps()).toBe(6);
+    expect(service.priorityCreditCost()).toBeNull(); expect(service.evaluation()).toBeTrue();
+    service.choose('Qwen-Image-2.1');                        // not offered: the choice stays
+    expect(service.activeModel()).toBe('MiniMax-H3-Image');
+    void service.refresh();                                  // the choice survives a refresh that still lists it
+    http.expectOne(`${environment.apiBaseUrl}/models`).flush({ models: [klein, h3] }); tick();
+    expect(service.activeModel()).toBe('MiniMax-H3-Image'); expect(service.defaultSteps()).toBe(6);
+    void service.refresh();                                  // and falls back to Klein when it is no longer listed
+    http.expectOne(`${environment.apiBaseUrl}/models`).flush({ models: [klein] }); tick();
+    expect(service.models().length).toBe(1); expect(service.activeModel()).toBe(IMAGE_EDIT_MODEL);
+    expect(service.defaultSteps()).toBe(4); expect(service.priorityCreditCost()).toBe(20); expect(service.evaluation()).toBeFalse();
+  }));
+
+  it('offers a rewritten instruction only for the test editors that list a prompt enhancer', fakeAsync(() => {
+    const test = (model_id: string, default_steps: number, supports_prompt_enhancer: boolean) => ({ model_id, display_name: model_id,
+      is_active: true, credit_cost: 0, default_steps, supported_operations: ['instruction_edit'], editor_only: true,
+      evaluation_only: true, supports_prompt_enhancer });
+    user.next({ user_id: 'developer' });
+    http.expectOne(`${environment.apiBaseUrl}/models`).flush({ models: [{ ...klein, supports_prompt_enhancer: true },
+      test('MiniMax-H3-Image', 6, true), test('P-H3-Image', 8, true), test('Plain-Test-Editor', 4, false)] });
+    tick();
+    expect(service.models().map(model => [model.id, model.enhancer])).toEqual([[IMAGE_EDIT_MODEL, false],
+      ['MiniMax-H3-Image', true], ['P-H3-Image', true], ['Plain-Test-Editor', false]]);
+    expect(service.enhancer()).toBeFalse(); expect(service.enhance()).toBeFalse();
+    service.choose('MiniMax-H3-Image'); expect(service.enhancer()).toBeTrue(); expect(service.enhance()).toBeFalse();
+    service.enhance.set(true);
+    service.choose('P-H3-Image');                            // the choice carries over to another editor that offers it
+    expect([service.defaultSteps(), service.enhancer(), service.enhance()]).toEqual([8, true, true]);
+    service.choose('Plain-Test-Editor');                     // and is cleared by one that does not
+    expect([service.enhancer(), service.enhance()]).toEqual([false, false]);
+    service.choose('P-H3-Image'); service.enhance.set(true); service.choose(IMAGE_EDIT_MODEL);
+    expect([service.enhancer(), service.enhance()]).toEqual([false, false]);
+  }));
+
+  it('offers a model tried as Klein’s replacement alone, with its rewrite on until the visitor turns it off', fakeAsync(() => {
+    const test = (model_id: string, extra = {}) => ({ model_id, display_name: model_id, is_active: true, credit_cost: 0,
+      default_steps: 6, supported_operations: ['instruction_edit'], editor_only: true, evaluation_only: true,
+      supports_prompt_enhancer: true, ...extra });
+    const preview = { models: [klein, test('P-H3-Image'),
+      test('MiniMax-H3-Image', { replaces_site_editor: true, prompt_enhancer_default: true, credit_cost: 20 })] };
+    user.next({ user_id: 'developer' });
+    http.expectOne(`${environment.apiBaseUrl}/models`).flush(preview); tick();
+    expect(service.available()).toBeTrue();
+    expect(service.models().map(model => model.id)).toEqual(['MiniMax-H3-Image']);
+    expect([service.activeModel(), service.defaultSteps(), service.enhancer(), service.enhance()])
+      .toEqual(['MiniMax-H3-Image', 6, true, true]);
+    // It is presented as the site's editor: not as a test model, and with the priority price the catalog shows.
+    expect([service.evaluation(), service.replacement(), service.priorityCreditCost()]).toEqual([false, true, 20]);
+    service.choose(IMAGE_EDIT_MODEL); service.choose('P-H3-Image');     // neither is offered while the preview is on
+    expect(service.activeModel()).toBe('MiniMax-H3-Image');
+    service.enhance.set(false);                              // the visitor's own choice survives a refresh
+    void service.refresh();
+    http.expectOne(`${environment.apiBaseUrl}/models`).flush(preview); tick();
+    expect([service.activeModel(), service.enhance()]).toEqual(['MiniMax-H3-Image', false]);
+    void service.refresh();                                  // without the preview the test models stand beside Klein again
+    http.expectOne(`${environment.apiBaseUrl}/models`).flush({ models: [klein, test('P-H3-Image'), test('MiniMax-H3-Image')] }); tick();
+    expect(service.models().map(model => model.id)).toEqual([IMAGE_EDIT_MODEL, 'P-H3-Image', 'MiniMax-H3-Image']);
+    expect([service.activeModel(), service.enhance()]).toEqual(['MiniMax-H3-Image', false]);
+    expect([service.evaluation(), service.replacement(), service.priorityCreditCost()]).toEqual([true, false, null]);
+    // The preview needs Klein in the catalog like every other state of the editor.
+    void service.refresh();
+    http.expectOne(`${environment.apiBaseUrl}/models`).flush({ models: preview.models.slice(1) }); tick();
+    expect(service.available()).toBeFalse(); expect(service.models()).toEqual([]);
+  }));
+
+  it('reads what a model can do from its catalog entry and keeps Klein to its own limits', fakeAsync(() => {
+    const test = (model_id: string, extra = {}) => ({ model_id, display_name: model_id, is_active: true, credit_cost: 0,
+      default_steps: 6, supported_operations: ['instruction_edit'], editor_only: true, evaluation_only: true, ...extra });
+    const abilities = { max_reference_images: 4, output_shapes: ['1:1', '16:9', 'wide', 5, '0:1'], numbered_pictures: true, reference_short_edge: 1024, supports_extend: true };
+    user.next({ user_id: 'developer' });
+    http.expectOne(`${environment.apiBaseUrl}/models`).flush({ models: [{ ...klein, ...abilities },
+      test('MiniMax-H3-Image', abilities), test('Plain-Test-Editor'), test('Odd-Test-Editor', { max_reference_images: 'four', output_shapes: '16:9', reference_short_edge: -5 })] });
+    tick();
+    const read = () => [service.maxReferences(), service.shapes(), service.numbered(), service.referenceShortEdge(), service.canExtend()];
+    expect(read()).toEqual([2, [], false, 0, false]);                             // Klein, whatever its entry says
+    service.choose('MiniMax-H3-Image');
+    expect(read()).toEqual([3, ['1:1', '16:9'], true, 1024, true]);                 // only shapes written as a ratio
+    service.choose('Plain-Test-Editor'); expect(read()).toEqual([2, [], false, 0, false]); // an entry that says nothing
+    service.choose('Odd-Test-Editor'); expect(read()).toEqual([2, [], false, 0, false]);   // or says it wrongly
+  }));
+
+  it('takes MiniMax H3 Image as the site’s editor where the catalog lists it as one', fakeAsync(() => {
+    // What the backend lists once H3's row is on: no evaluation mark, its row's price, the rewrite on by default.
+    const h3 = { model_id: 'MiniMax-H3-Image', display_name: 'MiniMax H3 Image', is_active: true, credit_cost: 40,
+      default_steps: 6, supported_operations: ['instruction_edit'], editor_only: true, evaluation_only: false,
+      replaces_site_editor: false, supports_prompt_enhancer: true, prompt_enhancer_default: true,
+      max_reference_images: 4, output_shapes: ['1:1', '16:9'], numbered_pictures: true, reference_short_edge: 1024, supports_extend: true };
+    const test = { model_id: 'P-H3-Image', display_name: 'Pruna P-H3 Image', is_active: true, credit_cost: 0, default_steps: 8,
+      supported_operations: ['instruction_edit'], editor_only: true, evaluation_only: true, supports_prompt_enhancer: true };
+    user.next({ user_id: 'ordinary-account' });
+    http.expectOne(`${environment.apiBaseUrl}/models`).flush({ models: [h3] }); tick();
+    expect(service.available()).toBeTrue();
+    expect(service.models().map(model => [model.id, model.evaluation])).toEqual([['MiniMax-H3-Image', false]]);
+    expect([service.activeModel(), service.defaultSteps(), service.priorityCreditCost()]).toEqual(['MiniMax-H3-Image', 6, 40]);
+    // The site's editor: a priority lane at its price, no test-model or replacement presentation, the rewrite ticked.
+    expect([service.evaluation(), service.replacement(), service.enhancer(), service.enhance()]).toEqual([false, false, true, true]);
+    expect([service.maxReferences(), service.shapes(), service.numbered(), service.referenceShortEdge(), service.canExtend()])
+      .toEqual([3, ['1:1', '16:9'], true, 1024, true]);
+    service.enhance.set(false);                              // the visitor's choice survives a refresh
+    void service.refresh();                                  // a development backend lists a test editor beside it
+    http.expectOne(`${environment.apiBaseUrl}/models`).flush({ models: [test, h3] }); tick();
+    expect(service.models().map(model => [model.id, model.evaluation])).toEqual([['MiniMax-H3-Image', false], ['P-H3-Image', true]]);
+    expect([service.activeModel(), service.enhance()]).toEqual(['MiniMax-H3-Image', false]);
+    service.choose('P-H3-Image'); expect([service.evaluation(), service.priorityCreditCost()]).toEqual([true, null]);
+    void service.refresh();                                  // a catalog with both editors: the preferred one, alone
+    http.expectOne(`${environment.apiBaseUrl}/models`).flush({ models: [klein, h3] }); tick();
+    expect(service.models().map(model => model.id)).toEqual(['MiniMax-H3-Image']);
+    expect(service.activeModel()).toBe('MiniMax-H3-Image');
+    void service.refresh();                                  // switched back: Klein again, as it always was
+    http.expectOne(`${environment.apiBaseUrl}/models`).flush({ models: [klein] }); tick();
+    expect(service.models().map(model => model.id)).toEqual([IMAGE_EDIT_MODEL]);
+    expect([service.activeModel(), service.defaultSteps(), service.priorityCreditCost(), service.enhancer(), service.enhance()])
+      .toEqual([IMAGE_EDIT_MODEL, 4, 20, false, false]);
+    expect([service.maxReferences(), service.shapes(), service.numbered(), service.canExtend()]).toEqual([2, [], false, false]);
+    void service.refresh();                                  // H3 marked as under evaluation and nothing else: no editor
+    http.expectOne(`${environment.apiBaseUrl}/models`).flush({ models: [{ ...h3, evaluation_only: true }] }); tick();
+    expect(service.available()).toBeFalse(); expect(service.models()).toEqual([]);
+  }));
+
   it('does not fall back to a retired model when Klein is unavailable', fakeAsync(() => {
     user.next({ user_id: 'ordinary-account' });
     http.expectOne(`${environment.apiBaseUrl}/models`).flush({ models: [{ ...klein, model_id: 'Qwen-Image-2.1' }] });
     tick(); expect(service.available()).toBeFalse(); expect(service.priorityCreditCost()).toBeNull();
+    expect(service.models()).toEqual([]);
   }));
 
   it('does not invalidate editor availability when the same account refreshes its credits', fakeAsync(() => {
